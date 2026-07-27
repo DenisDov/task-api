@@ -380,6 +380,10 @@ variables and fails fast rather than silently defaulting. Copy `.env.example` to
 the published port in [docker-compose.yaml](docker-compose.yaml) (and `DB_URL` in the
 Makefile to match).
 
+**`make run` fails with `address already in use` on `:8080`** — an `api` container from a
+previous `make up` is still running and holding the port. `make down` (or
+`docker stop task-api-api-1`) frees it before `make run` can bind the same port on the host.
+
 **`go: github.com/pressly/goose/v3/cmd/goose@...: no matching versions`** (or similar for
 sqlc) — the module cache can't reach the network on first `go tool goose`/`go tool sqlc`
 invocation. Both are pinned as tool dependencies in [go.mod](go.mod); run `go mod download`
