@@ -39,16 +39,16 @@ No ORM, no framework.
 
 ## Requirements
 
-| Tool | Version | Needed for |
-| --- | --- | --- |
-| [Docker](https://docs.docker.com/get-docker/) + Compose | recent | Running Postgres and/or the API |
-| [Go](https://go.dev/dl/) | 1.26+ | Running or building the API locally |
-| [goose](https://github.com/pressly/goose) | v3 | Applying migrations |
-| [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) | v2 config | Regenerating DB code (only if you change SQL) |
+| Tool                                                          | Version   | Needed for                                    |
+| ------------------------------------------------------------- | --------- | --------------------------------------------- |
+| [Docker](https://docs.docker.com/get-docker/) + Compose       | recent    | Running Postgres and/or the API               |
+| [Go](https://go.dev/dl/)                                      | 1.26+     | Running or building the API locally           |
+| [goose](https://github.com/pressly/goose)                     | v3.27.3   | Applying migrations                           |
+| [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) | v1.30.0   | Regenerating DB code (only if you change SQL) |
 
 ```bash
-go install github.com/pressly/goose/v3/cmd/goose@latest
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+go install github.com/pressly/goose/v3/cmd/goose@v3.27.3
+go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 ```
 
 ## Quick start
@@ -106,19 +106,19 @@ make run
 
 `.env` is read by Docker Compose and by the Makefile. Copy `.env.example` and adjust.
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `POSTGRES_USER` | yes | — | Postgres role for the `db` container |
-| `POSTGRES_PASSWORD` | yes | — | Password for that role |
-| `POSTGRES_DB` | yes | — | Database name |
-| `API_PORT` | no | `8080` | Host port mapped to the API container's `8080` |
+| Variable            | Required | Default | Description                                    |
+| ------------------- | -------- | ------- | ---------------------------------------------- |
+| `POSTGRES_USER`     | yes      | —       | Postgres role for the `db` container           |
+| `POSTGRES_PASSWORD` | yes      | —       | Password for that role                         |
+| `POSTGRES_DB`       | yes      | —       | Database name                                  |
+| `API_PORT`          | no       | `8080`  | Host port mapped to the API container's `8080` |
 
 The API binary itself reads only these two variables from its own environment:
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | yes | — | Postgres connection string; startup fails without it |
-| `HTTP_ADDR` | no | `:8080` | Listen address |
+| Variable       | Required | Default | Description                                          |
+| -------------- | -------- | ------- | ---------------------------------------------------- |
+| `DATABASE_URL` | yes      | —       | Postgres connection string; startup fails without it |
+| `HTTP_ADDR`    | no       | `:8080` | Listen address                                       |
 
 Compose builds `DATABASE_URL` for the `api` service from the `POSTGRES_*` values, pointing at
 the `db` service on the internal network. `make run` builds the same URL against `localhost`.
@@ -131,14 +131,14 @@ Base URL: `http://localhost:${API_PORT:-8080}`
 
 All request and response bodies are JSON. Timestamps are RFC 3339.
 
-| Method | Path | Description | Success |
-| --- | --- | --- | --- |
-| `GET` | `/healthz` | Liveness probe (plain text `ok`) | `200` |
-| `POST` | `/v1/tasks` | Create a task | `201` |
-| `GET` | `/v1/tasks` | List tasks (filter + paginate) | `200` |
-| `GET` | `/v1/tasks/{id}` | Fetch one task | `200` |
-| `PUT` | `/v1/tasks/{id}` | Replace a task | `200` |
-| `DELETE` | `/v1/tasks/{id}` | Delete a task | `204` |
+| Method   | Path             | Description                      | Success |
+| -------- | ---------------- | -------------------------------- | ------- |
+| `GET`    | `/healthz`       | Liveness probe (plain text `ok`) | `200`   |
+| `POST`   | `/v1/tasks`      | Create a task                    | `201`   |
+| `GET`    | `/v1/tasks`      | List tasks (filter + paginate)   | `200`   |
+| `GET`    | `/v1/tasks/{id}` | Fetch one task                   | `200`   |
+| `PUT`    | `/v1/tasks/{id}` | Replace a task                   | `200`   |
+| `DELETE` | `/v1/tasks/{id}` | Delete a task                    | `204`   |
 
 ### Task object
 
@@ -159,13 +159,13 @@ All request and response bodies are JSON. Timestamps are RFC 3339.
 
 Request fields:
 
-| Field | Type | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `title` | string | yes | — | non-blank, ≤ 200 characters |
-| `description` | string | no | `""` | — |
-| `status` | string | no | `"todo"` | one of `todo`, `in_progress`, `done` |
-| `priority` | integer | no | `0` | `0`–`3` |
-| `due_date` | string \| null | no | `null` | RFC 3339 timestamp |
+| Field         | Type           | Required | Default  | Constraints                          |
+| ------------- | -------------- | -------- | -------- | ------------------------------------ |
+| `title`       | string         | yes      | —        | non-blank, ≤ 200 characters          |
+| `description` | string         | no       | `""`     | —                                    |
+| `status`      | string         | no       | `"todo"` | one of `todo`, `in_progress`, `done` |
+| `priority`    | integer        | no       | `0`      | `0`–`3`                              |
+| `due_date`    | string \| null | no       | `null`   | RFC 3339 timestamp                   |
 
 ```bash
 curl -s -X POST http://localhost:8080/v1/tasks \
@@ -183,11 +183,11 @@ curl -s -X POST http://localhost:8080/v1/tasks \
 
 Query parameters:
 
-| Parameter | Type | Default | Notes |
-| --- | --- | --- | --- |
-| `status` | string | — | Exact match; omit to return every status |
-| `page` | integer | `1` | Values below 1 fall back to 1 |
-| `page_size` | integer | `20` | Clamped to a maximum of 100 |
+| Parameter   | Type    | Default | Notes                                    |
+| ----------- | ------- | ------- | ---------------------------------------- |
+| `status`    | string  | —       | Exact match; omit to return every status |
+| `page`      | integer | `1`     | Values below 1 fall back to 1            |
+| `page_size` | integer | `20`    | Clamped to a maximum of 100              |
 
 Unparseable numeric values fall back to the default rather than erroring.
 Results are ordered by `created_at` descending.
@@ -198,7 +198,9 @@ curl -s 'http://localhost:8080/v1/tasks?status=todo&page=1&page_size=10'
 
 ```json
 {
-  "tasks": [ /* … */ ],
+  "tasks": [
+    /* … */
+  ],
   "page": 1,
   "page_size": 10,
   "total_items": 42
@@ -227,12 +229,12 @@ Returns `204 No Content` with an empty body, or `404` if the id does not exist.
 
 Errors are JSON with an `error` message. Validation failures add a `fields` map.
 
-| Status | When |
-| --- | --- |
-| `400 Bad Request` | Non-numeric `{id}`, or a malformed JSON body |
-| `404 Not Found` | No task with that id |
-| `422 Unprocessable Entity` | Body parsed but failed validation |
-| `500 Internal Server Error` | Database or unexpected server failure |
+| Status                      | When                                         |
+| --------------------------- | -------------------------------------------- |
+| `400 Bad Request`           | Non-numeric `{id}`, or a malformed JSON body |
+| `404 Not Found`             | No task with that id                         |
+| `422 Unprocessable Entity`  | Body parsed but failed validation            |
+| `500 Internal Server Error` | Database or unexpected server failure        |
 
 ```json
 {
@@ -297,16 +299,16 @@ Two deliberate boundaries are worth knowing about:
 
 All commands come from the [Makefile](Makefile):
 
-| Command | What it does |
-| --- | --- |
-| `make up` | Build and start `db` + `api` in the background |
-| `make down` | Stop and remove the containers |
-| `make run` | Run the API on the host against `localhost:5432` |
-| `make migrate-up` | Apply all pending migrations |
-| `make migrate-down` | Roll back the most recent migration |
-| `make new-migration name=add_foo` | Scaffold a new timestamped SQL migration |
-| `make sqlc` | Regenerate `internal/db/sqlc` from schema + queries |
-| `make tidy` | `go mod tidy` |
+| Command                           | What it does                                        |
+| --------------------------------- | --------------------------------------------------- |
+| `make up`                         | Build and start `db` + `api` in the background      |
+| `make down`                       | Stop and remove the containers                      |
+| `make run`                        | Run the API on the host against `localhost:5432`    |
+| `make migrate-up`                 | Apply all pending migrations                        |
+| `make migrate-down`               | Roll back the most recent migration                 |
+| `make new-migration name=add_foo` | Scaffold a new timestamped SQL migration            |
+| `make sqlc`                       | Regenerate `internal/db/sqlc` from schema + queries |
+| `make tidy`                       | `go mod tidy`                                       |
 
 ### Changing the database
 
@@ -321,7 +323,7 @@ otherwise codegen will not know about the new columns.
 
 The `timestamptz` overrides in [sqlc.yaml](sqlc.yaml) map timestamps to `time.Time` and
 nullable ones to `*time.Time`, instead of the default `pgtype.Timestamptz`. A `db_type`
-override applies to nullable *or* non-nullable columns but not both, hence the two entries.
+override applies to nullable _or_ non-nullable columns but not both, hence the two entries.
 
 ### Tests
 
