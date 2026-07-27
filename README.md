@@ -27,7 +27,7 @@ No ORM, no framework.
 ## Features
 
 - Full CRUD for tasks over a versioned `/v1` API
-- Filtering by status and offset/limit pagination with a total count
+- Filtering by status and cursor (keyset) pagination with stable, constant-cost pages
 - Request validation with per-field error messages (HTTP 422)
 - Type-safe database access — Go code generated from `.sql` files by sqlc
 - Versioned SQL migrations via goose
@@ -181,17 +181,19 @@ curl -s -X POST http://localhost:8080/v1/tasks \
 
 Query parameters:
 
-| Parameter   | Type    | Default | Notes                                    |
-| ----------- | ------- | ------- | ---------------------------------------- |
-| `status`    | string  | —       | Exact match; omit to return every status |
-| `page`      | integer | `1`     | Values below 1 fall back to 1            |
-| `page_size` | integer | `20`    | Clamped to a maximum of 100              |
+| Parameter | Type    | Default | Notes                                             |
+| --------- | ------- | ------- | ------------------------------------------------- |
+| `status`  | string  | —       | Exact match; omit to return every status          |
+| `limit`   | integer | `20`    | Clamped to a maximum of 100                       |
+| `cursor`  | string  | —       | Opaque token from the previous page's `next_cursor` |
 
-Unparseable numeric values fall back to the default rather than erroring.
-Results are ordered by `created_at` descending.
+Results are ordered by `created_at` descending, with `id` descending as a
+tiebreaker. An unparseable `limit` falls back to the default rather than
+erroring; an unparseable `cursor` is a **400**, because silently restarting at
+the first page would misreport the client's position in the list.
 
 ```bash
-curl -s 'http://localhost:8080/v1/tasks?status=todo&page=1&page_size=10'
+curl -s 'http://localhost:8080/v1/tasks?status=todo&limit=10'
 ```
 
 ```json
@@ -199,13 +201,29 @@ curl -s 'http://localhost:8080/v1/tasks?status=todo&page=1&page_size=10'
   "tasks": [
     /* … */
   ],
-  "page": 1,
-  "page_size": 10,
-  "total_items": 42
+  "limit": 10,
+  "next_cursor": "MTc4NTE1NjcxNTQ0ODMwNDAwMC41MDAwNA"
 }
 ```
 
-`total_items` counts every row matching the `status` filter, not just the current page.
+Pass that token back as `?cursor=…` for the next page, keeping `status` and
+`limit` the same. `next_cursor` is `null` on the last page — the handler reads
+one row past the page to decide, so a non-null cursor always yields at least one
+row.
+
+The token encodes the `(created_at, id)` of the last row served, and the next
+page seeks strictly past it. **Treat it as opaque**; the encoding is free to
+change. Two consequences of keyset pagination compared to `OFFSET`:
+
+- There is no jumping to an arbitrary page — pages are walked in order, so a
+  numbered "page 5 of 20" UI is not possible. Infinite scroll and "load more" are.
+- There is no total count. Getting one meant a second full aggregate scan on
+  every request; if you need it, add a separate endpoint so the common path
+  doesn't pay for it.
+
+In exchange, a page costs the same whether it is the 1st or the 10,000th, and
+rows inserted or deleted mid-walk can no longer shift the window and cause a
+client to see a row twice or skip one entirely.
 
 ### `PUT /v1/tasks/{id}`
 

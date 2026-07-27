@@ -66,8 +66,19 @@ Boundaries that matter:
   return a generic message via `writeError` / `writeValidationError`
   ([errors.go](internal/handler/errors.go)). Validation failures are 422 with a `fields` map;
   a bad `{id}` or malformed JSON is 400; `pgx.ErrNoRows` maps to 404.
-- **Query params degrade rather than error.** Unparseable `page` / `page_size` fall back to
-  defaults, and `page_size` is clamped to 100 so a client can never request unbounded rows.
+- **Query params degrade rather than error — except `cursor`.** An unparseable `limit` falls
+  back to the default and is clamped to 100 so a client can never request unbounded rows. A
+  malformed `cursor` is a 400 instead: defaulting it to the first page would misreport the
+  client's position.
+- **`GET /v1/tasks` is keyset-paginated, not offset-paginated.** `ListTasks` seeks on the row
+  comparison `(created_at, id) < (cursor_created_at, cursor_id)` — keep that form rather than
+  expanding it to `created_at < ? OR (created_at = ? AND id < ?)`, which the planner does not
+  turn into an index range scan. `id` is not decoration: `created_at` defaults to `now()`,
+  the *transaction* timestamp, so rows written together tie exactly and need the tiebreaker
+  to make the sort a total order. The handler queries `limit + 1` rows and uses the extra row
+  only to decide whether to emit `next_cursor`. Any change to the `ORDER BY` has to be matched
+  in the cursor payload and in `idx_tasks_created_at_id` /
+  `idx_tasks_status_created_at_id` ([00002](internal/db/migrations/00002_keyset_pagination_indexes.sql)).
 - **Nullable SQL params use `sqlc.narg`**, which surfaces as `pgtype.Text` in Go (see the
   `status` filter in `ListTasks`). Timestamps are overridden in [sqlc.yaml](sqlc.yaml) to
   `time.Time` / `*time.Time`; that file needs two `timestamptz` entries because a `db_type`

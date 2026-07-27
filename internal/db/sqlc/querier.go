@@ -6,15 +6,19 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
-	CountTasks(ctx context.Context, status pgtype.Text) (int64, error)
 	CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error)
 	DeleteTask(ctx context.Context, id int64) (int64, error)
 	GetTask(ctx context.Context, id int64) (Task, error)
+	// Keyset pagination. The row comparison (created_at, id) < (?, ?) is deliberate:
+	// Postgres turns that form into a single index range scan on
+	// idx_tasks_created_at_id, whereas the expanded
+	// "created_at < ? OR (created_at = ? AND id < ?)" does not optimize as well.
+	// A NULL cursor means "first page". id is the tiebreaker that makes the sort a
+	// total order -- created_at defaults to now(), which is the *transaction*
+	// timestamp, so rows inserted together share it exactly.
 	ListTasks(ctx context.Context, arg ListTasksParams) ([]Task, error)
 	UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error)
 }

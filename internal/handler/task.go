@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -111,43 +112,54 @@ func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 }
 
 type listTasksResponse struct {
-	Tasks      []taskResponse `json:"tasks"`
-	Page       int32          `json:"page"`
-	PageSize   int32          `json:"page_size"`
-	TotalItems int64          `json:"total_items"`
+	Tasks []taskResponse `json:"tasks"`
+	Limit int32          `json:"limit"`
+	// Absent on the last page. Feed it back as ?cursor= to get the next one.
+	NextCursor *string `json:"next_cursor"`
 }
 
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
-	page := parseIntQuery(r, "page", 1)
-	pageSize := parseIntQuery(r, "page_size", 20)
-	if page < 1 {
-		page = 1
+	limit := parseIntQuery(r, "limit", 20)
+	if limit < 1 {
+		limit = 20
 	}
-	if pageSize < 1 {
-		pageSize = 20
-	}
-	if pageSize > 100 {
-		pageSize = 100 // never let a client ask for unbounded rows
+	if limit > 100 {
+		limit = 100 // never let a client ask for unbounded rows
 	}
 
-	var status pgtype.Text
+	params := sqlc.ListTasksParams{
+		// One row past the page: its presence is what tells us there is a next
+		// page, so we never hand back a cursor that leads to an empty response.
+		Limit: limit + 1,
+	}
 	if s := r.URL.Query().Get("status"); s != "" {
-		status = pgtype.Text{String: s, Valid: true}
+		params.Status = pgtype.Text{String: s, Valid: true}
+	}
+	// Unlike limit, a bad cursor can't degrade to a default: silently restarting
+	// at the first page would misreport the client's position in the list.
+	if raw := r.URL.Query().Get("cursor"); raw != "" {
+		c, err := decodeCursor(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid cursor")
+			return
+		}
+		params.CursorCreatedAt = &c.CreatedAt
+		params.CursorID = pgtype.Int8{Int64: c.ID, Valid: true}
 	}
 
-	tasks, err := h.q.ListTasks(r.Context(), sqlc.ListTasksParams{
-		Status: status, Limit: pageSize, Offset: (page - 1) * pageSize,
-	})
+	tasks, err := h.q.ListTasks(r.Context(), params)
 	if err != nil {
 		h.logger.Error("list tasks", "err", err)
 		writeError(w, http.StatusInternalServerError, "could not list tasks")
 		return
 	}
-	total, err := h.q.CountTasks(r.Context(), status)
-	if err != nil {
-		h.logger.Error("count tasks", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not list tasks")
-		return
+
+	var next *string
+	if int32(len(tasks)) > limit {
+		tasks = tasks[:limit]
+		last := tasks[len(tasks)-1]
+		token := encodeCursor(cursor{CreatedAt: last.CreatedAt, ID: last.ID})
+		next = &token
 	}
 
 	items := make([]taskResponse, 0, len(tasks))
@@ -155,7 +167,7 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 		items = append(items, toTaskResponse(t))
 	}
 	writeJSON(w, http.StatusOK, listTasksResponse{
-		Tasks: items, Page: page, PageSize: pageSize, TotalItems: total,
+		Tasks: items, Limit: limit, NextCursor: next,
 	})
 }
 
@@ -221,6 +233,39 @@ func decodeInput(w http.ResponseWriter, r *http.Request) (taskInput, bool) {
 		return taskInput{}, false
 	}
 	return in, true
+}
+
+// cursor points at the last row the client has already seen; the next page seeks
+// strictly past it. The wire form is opaque base64 on purpose -- clients must not
+// build one by hand, so the encoding stays free to change.
+type cursor struct {
+	CreatedAt time.Time
+	ID        int64
+}
+
+func encodeCursor(c cursor) string {
+	raw := strconv.FormatInt(c.CreatedAt.UnixNano(), 10) + "." + strconv.FormatInt(c.ID, 10)
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func decodeCursor(s string) (cursor, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return cursor{}, err
+	}
+	tsPart, idPart, ok := strings.Cut(string(raw), ".")
+	if !ok {
+		return cursor{}, errors.New("cursor missing separator")
+	}
+	nanos, err := strconv.ParseInt(tsPart, 10, 64)
+	if err != nil {
+		return cursor{}, err
+	}
+	id, err := strconv.ParseInt(idPart, 10, 64)
+	if err != nil {
+		return cursor{}, err
+	}
+	return cursor{CreatedAt: time.Unix(0, nanos).UTC(), ID: id}, nil
 }
 
 func parseID(r *http.Request) (int64, error) {

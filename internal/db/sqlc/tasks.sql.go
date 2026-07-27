@@ -12,18 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countTasks = `-- name: CountTasks :one
-SELECT count(*) FROM tasks
-WHERE ($1::text IS NULL OR status = $1::text)
-`
-
-func (q *Queries) CountTasks(ctx context.Context, status pgtype.Text) (int64, error) {
-	row := q.db.QueryRow(ctx, countTasks, status)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createTask = `-- name: CreateTask :one
 INSERT INTO tasks (title, description, status, priority, due_date)
 VALUES ($1, $2, $3, $4, $5)
@@ -95,18 +83,38 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (Task, error) {
 const listTasks = `-- name: ListTasks :many
 SELECT id, title, description, status, priority, due_date, created_at, updated_at FROM tasks
 WHERE ($1::text IS NULL OR status = $1::text)
-ORDER BY created_at DESC
-LIMIT $3 OFFSET $2
+  AND (
+    $2::timestamptz IS NULL
+    OR (created_at, id) < (
+         $2::timestamptz,
+         $3::bigint
+       )
+  )
+ORDER BY created_at DESC, id DESC
+LIMIT $4
 `
 
 type ListTasksParams struct {
-	Status pgtype.Text `json:"status"`
-	Offset int32       `json:"offset"`
-	Limit  int32       `json:"limit"`
+	Status          pgtype.Text `json:"status"`
+	CursorCreatedAt *time.Time  `json:"cursor_created_at"`
+	CursorID        pgtype.Int8 `json:"cursor_id"`
+	Limit           int32       `json:"limit"`
 }
 
+// Keyset pagination. The row comparison (created_at, id) < (?, ?) is deliberate:
+// Postgres turns that form into a single index range scan on
+// idx_tasks_created_at_id, whereas the expanded
+// "created_at < ? OR (created_at = ? AND id < ?)" does not optimize as well.
+// A NULL cursor means "first page". id is the tiebreaker that makes the sort a
+// total order -- created_at defaults to now(), which is the *transaction*
+// timestamp, so rows inserted together share it exactly.
 func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]Task, error) {
-	rows, err := q.db.Query(ctx, listTasks, arg.Status, arg.Offset, arg.Limit)
+	rows, err := q.db.Query(ctx, listTasks,
+		arg.Status,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
