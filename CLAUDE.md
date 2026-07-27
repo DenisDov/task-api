@@ -31,8 +31,10 @@ Running only the DB on the host is the fastest dev loop:
 docker compose up -d db && make migrate-up && make run
 ```
 
-`goose` and `sqlc` are host binaries (not `go tool`), installed via `go install` — see
-[README.md](README.md#requirements) for pinned versions.
+`goose` and `sqlc` are Go tool dependencies (`tool` block in [go.mod](go.mod)), invoked as
+`go tool goose` / `go tool sqlc` — see [README.md](README.md#requirements) for pinned
+versions. No `go install` or `PATH` setup needed; the pinned binaries build from the module
+cache on first use.
 
 ## Architecture
 

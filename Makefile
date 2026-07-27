@@ -8,11 +8,11 @@ MIGRATIONS_DIR := internal/db/migrations
 
 up:            ; docker compose up -d --build
 down:          ; docker compose down
-migrate-up:    ; goose -dir $(MIGRATIONS_DIR) postgres "$(DB_URL)" up
-migrate-down:  ; goose -dir $(MIGRATIONS_DIR) postgres "$(DB_URL)" down
+migrate-up:    ; go tool goose -dir $(MIGRATIONS_DIR) postgres "$(DB_URL)" up
+migrate-down:  ; go tool goose -dir $(MIGRATIONS_DIR) postgres "$(DB_URL)" down
 new-migration:
 	@test -n "$(name)" || { echo "usage: make new-migration name=add_foo"; exit 1; }
-	goose -dir $(MIGRATIONS_DIR) create $(name) sql
-sqlc:          ; sqlc generate
+	go tool goose -dir $(MIGRATIONS_DIR) create $(name) sql
+sqlc:          ; go tool sqlc generate
 run:           ; DATABASE_URL="$(DB_URL)" go run ./cmd/api
 tidy:          ; go mod tidy

@@ -39,17 +39,15 @@ No ORM, no framework.
 
 ## Requirements
 
-| Tool                                                          | Version   | Needed for                                    |
-| ------------------------------------------------------------- | --------- | --------------------------------------------- |
-| [Docker](https://docs.docker.com/get-docker/) + Compose       | recent    | Running Postgres and/or the API               |
-| [Go](https://go.dev/dl/)                                      | 1.26+     | Running or building the API locally           |
-| [goose](https://github.com/pressly/goose)                     | v3.27.3   | Applying migrations                           |
-| [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) | v1.30.0   | Regenerating DB code (only if you change SQL) |
+| Tool                                                     | Version | Needed for                          |
+| --------------------------------------------------------- | ------- | ------------------------------------ |
+| [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
+| [Go](https://go.dev/dl/)                                 | 1.26+   | Running or building the API locally |
 
-```bash
-go install github.com/pressly/goose/v3/cmd/goose@v3.27.3
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-```
+[goose](https://github.com/pressly/goose) and [sqlc](https://sqlc.dev) are not separate
+installs — they're tracked as Go tool dependencies (`tool` block in [go.mod](go.mod)), pinned
+to v3.27.3 and v1.30.0 respectively. `go tool goose` / `go tool sqlc` builds and caches the
+exact pinned version on first use — no `go install` or `PATH` setup required.
 
 ## Quick start
 
@@ -382,5 +380,8 @@ variables and fails fast rather than silently defaulting. Copy `.env.example` to
 the published port in [docker-compose.yaml](docker-compose.yaml) (and `DB_URL` in the
 Makefile to match).
 
-**`make: goose: No such file or directory`** — goose is not on your `PATH`. Install it as
-shown in [Requirements](#requirements) and confirm `$(go env GOPATH)/bin` is on your `PATH`.
+**`go: github.com/pressly/goose/v3/cmd/goose@...: no matching versions`** (or similar for
+sqlc) — the module cache can't reach the network on first `go tool goose`/`go tool sqlc`
+invocation. Both are pinned as tool dependencies in [go.mod](go.mod); run `go mod download`
+with network access once and the pinned binaries build from the local module cache after
+that.
