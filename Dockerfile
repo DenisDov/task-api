@@ -17,7 +17,6 @@ FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /out/api /api
 
-ENV HTTP_ADDR=":8080"
 EXPOSE 8080
 
 USER nonroot:nonroot
