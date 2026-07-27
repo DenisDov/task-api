@@ -289,18 +289,36 @@ the handler-side validation, so bad data cannot reach the table even if it bypas
 ## Project layout
 
 ```
-cmd/api/main.go              wiring: config, pgx pool, HTTP server, graceful shutdown
-internal/config/             environment loading and validation
-internal/server/             chi router, middleware, route table
-internal/handler/            HTTP handlers, request/response DTOs, validation, error writers
-internal/db/migrations/      goose SQL migrations (the sqlc schema source)
-internal/db/query/           hand-written SQL; the input to sqlc
-internal/db/sqlc/            GENERATED — do not edit by hand
-Dockerfile                   multi-stage build → distroless non-root image
-docker-compose.yaml          postgres + api services
-Makefile                     day-to-day commands
-sqlc.yaml                    codegen configuration
+.
+├── cmd
+│   └── api
+│       └── main.go             wiring: config, pgx pool, HTTP server, graceful shutdown
+├── internal
+│   ├── config
+│   │   └── config.go           environment loading and validation
+│   ├── db
+│   │   ├── migrations          goose SQL migrations (the sqlc schema source)
+│   │   │   └── 00001_create_tasks.sql
+│   │   ├── query               hand-written SQL; the input to sqlc
+│   │   │   └── tasks.sql
+│   │   └── sqlc                GENERATED — do not edit by hand
+│   │       ├── db.go
+│   │       ├── models.go
+│   │       ├── querier.go
+│   │       └── tasks.sql.go
+│   ├── handler                 HTTP handlers, request/response DTOs, validation, error writers
+│   │   ├── errors.go
+│   │   ├── handler.go
+│   │   └── task.go
+│   └── server
+│       └── server.go           chi router, middleware, route table
+├── Dockerfile                  multi-stage build → distroless non-root image
+├── Makefile                    day-to-day commands
+├── docker-compose.yaml         postgres + api services
+└── sqlc.yaml                   codegen configuration
 ```
+
+Regenerate with `tree -I '.git|.claude' --dirsfirst`.
 
 Two deliberate boundaries are worth knowing about:
 
