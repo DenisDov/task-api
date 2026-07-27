@@ -44,10 +44,11 @@ No ORM, no framework.
 | [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
 | [Go](https://go.dev/dl/)                                 | 1.26+   | Running or building the API locally |
 
-[goose](https://github.com/pressly/goose) and [sqlc](https://sqlc.dev) are not separate
-installs — they're tracked as Go tool dependencies (`tool` block in [go.mod](go.mod)), pinned
-to v3.27.3 and v1.30.0 respectively. `go tool goose` / `go tool sqlc` builds and caches the
-exact pinned version on first use — no `go install` or `PATH` setup required.
+[goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev) and
+[air](https://github.com/air-verse/air) are not separate installs — they're tracked as Go tool
+dependencies (`tool` block in [go.mod](go.mod)), pinned to v3.27.3, v1.30.0 and v1.67.3
+respectively. `go tool goose` / `go tool sqlc` / `go tool air` builds and caches the exact
+pinned version on first use — no `go install` or `PATH` setup required.
 
 ## Quick start
 
@@ -320,6 +321,7 @@ All commands come from the [Makefile](Makefile):
 | `make up`                         | Build and start `db` + `api` in the background      |
 | `make down`                       | Stop and remove the containers                      |
 | `make run`                        | Run the API on the host against `localhost:5432`    |
+| `make dev`                        | Same as `make run`, but live-reloading via air      |
 | `make migrate-up`                 | Apply all pending migrations                        |
 | `make migrate-down`               | Roll back the most recent migration                 |
 | `make new-migration name=add_foo` | Scaffold a new timestamped SQL migration            |

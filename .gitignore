@@ -17,6 +17,9 @@ profile.cov
 # Dependency directories
 vendor/
 
+# air live-reload build output
+tmp/
+
 # Go workspace file
 go.work
 go.work.sum

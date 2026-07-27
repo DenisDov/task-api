@@ -4,7 +4,7 @@ export
 DB_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:5432/$(POSTGRES_DB)?sslmode=disable
 MIGRATIONS_DIR := internal/db/migrations
 
-.PHONY: up down migrate-up migrate-down new-migration sqlc run tidy
+.PHONY: up down migrate-up migrate-down new-migration sqlc run dev tidy
 
 up:            ; docker compose up -d --build
 down:          ; docker compose down
@@ -15,4 +15,5 @@ new-migration:
 	go tool goose -dir $(MIGRATIONS_DIR) create $(name) sql
 sqlc:          ; go tool sqlc generate
 run:           ; DATABASE_URL="$(DB_URL)" go run ./cmd/api
+dev:           ; DATABASE_URL="$(DB_URL)" go tool air
 tidy:          ; go mod tidy
