@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+Go REST API for tasks. `net/http` + chi for routing, pgx for Postgres, sqlc for type-safe
+queries generated from plain SQL, goose for migrations. No ORM, no framework. See
+[README.md](README.md) for the full API reference, data model, and configuration table.
+
+## Commands
+
+Everything routine lives in the [Makefile](Makefile), which does `include .env` at the top —
+**every `make` target fails without a `.env` file**. Copy `.env.example` first.
+
+| Command                           | What it does                                                 |
+| --------------------------------- | ------------------------------------------------------------ |
+| `make up` / `make down`           | Start / stop `db` + `api` via Compose                        |
+| `make run`                        | Run the API on the host against `localhost:5432`             |
+| `make migrate-up` / `migrate-down`| Apply / roll back one migration                              |
+| `make new-migration name=add_foo` | Scaffold a timestamped goose migration                       |
+| `make sqlc`                       | Regenerate `internal/db/sqlc` from migrations + queries       |
+| `make tidy`                       | `go mod tidy`                                                |
+
+Verification: `go build ./...` and `go vet ./...`. There is **no test suite and no linter
+config** — don't reference `make test` or `make lint`; they don't exist.
+
+Running only the DB on the host is the fastest dev loop:
+
+```bash
+docker compose up -d db && make migrate-up && make run
+```
+
+`goose` and `sqlc` are host binaries (not `go tool`), installed via `go install` — see
+[README.md](README.md#requirements) for pinned versions.
+
+## Architecture
+
+Request flow: `cmd/api/main.go` (config → pgxpool → server → graceful shutdown) →
+`internal/server` (chi router + middleware) → `internal/handler` (DTOs, validation, error
+writers) → `internal/db/sqlc` (generated) → Postgres.
+
+Boundaries that matter:
+
+- **`internal/db/sqlc/` is generated — never hand-edit it.** Change
+  [internal/db/query/tasks.sql](internal/db/query/tasks.sql), then run `make sqlc`.
+- **sqlc's schema source is the migrations directory**, not a separate schema file. A new
+  column must exist in an applied migration *before* `make sqlc`, or codegen won't see it.
+- **DTOs in `internal/handler` are separate from `sqlc` models** (`taskInput`,
+  `taskResponse`). Adding a DB column does not expose it on the wire until the DTO and
+  `toTaskResponse` are updated — that's intentional.
+- **`Handler` depends on the `sqlc.Querier` interface**, not the concrete pool. That's the
+  seam for testing the HTTP layer with a fake instead of a live database.
+
+## Conventions and gotchas
+
+- **The status enum lives in three places** that must stay in sync: `validStatus` in
+  [internal/handler/task.go](internal/handler/task.go), the `CHECK` constraint in
+  [00001_create_tasks.sql](internal/db/migrations/00001_create_tasks.sql), and the README.
+- **`PUT /v1/tasks/{id}` is a full replacement, not a patch.** Omitted fields reset to their
+  defaults — the handler substitutes `"todo"` for an empty `status` in both `CreateTask` and
+  `UpdateTask`. Any new field with a default needs the same treatment in both places.
+- **Error responses never leak internals.** Log the real error with `h.logger.Error`, then
+  return a generic message via `writeError` / `writeValidationError`
+  ([errors.go](internal/handler/errors.go)). Validation failures are 422 with a `fields` map;
+  a bad `{id}` or malformed JSON is 400; `pgx.ErrNoRows` maps to 404.
+- **Query params degrade rather than error.** Unparseable `page` / `page_size` fall back to
+  defaults, and `page_size` is clamped to 100 so a client can never request unbounded rows.
+- **Nullable SQL params use `sqlc.narg`**, which surfaces as `pgtype.Text` in Go (see the
+  `status` filter in `ListTasks`). Timestamps are overridden in [sqlc.yaml](sqlc.yaml) to
+  `time.Time` / `*time.Time`; that file needs two `timestamptz` entries because a `db_type`
+  override applies to nullable *or* non-nullable, not both.
+- **Nothing applies migrations automatically** — not the container entrypoint, not `make up`.
+  `relation "tasks" does not exist` always means `make migrate-up` was skipped.
+- **The container always listens on `8080`.** `API_PORT` only changes the host-side port
+  mapping in Compose.
