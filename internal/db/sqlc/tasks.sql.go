@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -30,11 +31,11 @@ RETURNING id, title, description, status, priority, due_date, created_at, update
 `
 
 type CreateTaskParams struct {
-	Title       string             `json:"title"`
-	Description string             `json:"description"`
-	Status      string             `json:"status"`
-	Priority    int16              `json:"priority"`
-	DueDate     pgtype.Timestamptz `json:"due_date"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Priority    int16      `json:"priority"`
+	DueDate     *time.Time `json:"due_date"`
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
@@ -142,12 +143,12 @@ RETURNING id, title, description, status, priority, due_date, created_at, update
 `
 
 type UpdateTaskParams struct {
-	ID          int64              `json:"id"`
-	Title       string             `json:"title"`
-	Description string             `json:"description"`
-	Status      string             `json:"status"`
-	Priority    int16              `json:"priority"`
-	DueDate     pgtype.Timestamptz `json:"due_date"`
+	ID          int64      `json:"id"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Priority    int16      `json:"priority"`
+	DueDate     *time.Time `json:"due_date"`
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
