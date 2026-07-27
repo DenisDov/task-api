@@ -39,16 +39,31 @@ No ORM, no framework.
 
 ## Requirements
 
-| Tool                                                          | Version   | Needed for                                    |
-| ------------------------------------------------------------- | --------- | --------------------------------------------- |
-| [Docker](https://docs.docker.com/get-docker/) + Compose       | recent    | Running Postgres and/or the API               |
-| [Go](https://go.dev/dl/)                                      | 1.26+     | Running or building the API locally           |
-| [goose](https://github.com/pressly/goose)                     | v3.27.3   | Applying migrations                           |
-| [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) | v1.30.0   | Regenerating DB code (only if you change SQL) |
+| Tool                                                    | Version | Needed for                          |
+| ------------------------------------------------------- | ------- | ----------------------------------- |
+| [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
+| [Go](https://go.dev/dl/)                                | 1.26+   | Running or building the API locally |
+
+Nothing else to install. [goose](https://github.com/pressly/goose) (migrations) and
+[sqlc](https://sqlc.dev) (codegen) are pinned as [tool
+directives](https://go.dev/doc/modules/managing-dependencies#tools) in [go.mod](go.mod):
+
+```
+tool (
+	github.com/pressly/goose/v3/cmd/goose
+	github.com/sqlc-dev/sqlc/cmd/sqlc
+)
+```
+
+The Makefile invokes them as `go tool goose` and `go tool sqlc`, so everyone runs the exact
+version this repo was developed against — currently goose v3.27.3 and sqlc v1.30.0 — with
+nothing on your `PATH` and no `go install` step. The first invocation compiles the tool and
+caches the binary; later runs are instant.
+
+To bump them:
 
 ```bash
-go install github.com/pressly/goose/v3/cmd/goose@v3.27.3
-go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+go get -tool github.com/pressly/goose/v3/cmd/goose@latest
 ```
 
 ## Quick start
@@ -325,6 +340,16 @@ The `timestamptz` overrides in [sqlc.yaml](sqlc.yaml) map timestamps to `time.Ti
 nullable ones to `*time.Time`, instead of the default `pgtype.Timestamptz`. A `db_type`
 override applies to nullable _or_ non-nullable columns but not both, hence the two entries.
 
+### Why go.mod is long
+
+The API itself has exactly two direct dependencies, chi and pgx. Everything else in the
+`require` blocks is marked `// indirect` and comes from the two tool directives: goose pulls
+a driver for every database it supports, and sqlc pulls its SQL parsers and wasm runtime.
+
+None of it reaches the API binary. `go build ./cmd/api` links only what the binary imports —
+seven modules — and the shipped image is unaffected. The trade is a larger `go.sum` in
+exchange for build-enforced tool versions.
+
 ### Tests
 
 There is no test suite yet. The `sqlc.Querier` interface in
@@ -335,7 +360,10 @@ construct a `Handler` around it to exercise the HTTP layer without a live databa
 
 The [Dockerfile](Dockerfile) is a two-stage build. Stage one compiles a static binary on
 `golang:1.26-alpine` with `CGO_ENABLED=0` and `-ldflags="-s -w"`, using BuildKit cache mounts
-for the module and build caches so rebuilds stay fast. Stage two copies that single binary
+for the module and build caches so rebuilds stay fast. There is deliberately no separate
+`go mod download` layer: with tool directives in go.mod it would fetch the goose and sqlc
+trees too, while `go build ./cmd/api` fetches only the binary's own dependencies. Stage two
+copies that single binary
 into `gcr.io/distroless/static-debian12:nonroot` — no shell, no package manager, running as
 a non-root user.
 
@@ -364,5 +392,9 @@ variables and fails fast rather than silently defaulting. Copy `.env.example` to
 the published port in [docker-compose.yaml](docker-compose.yaml) (and `DB_URL` in the
 Makefile to match).
 
-**`make: goose: No such file or directory`** — goose is not on your `PATH`. Install it as
-shown in [Requirements](#requirements) and confirm `$(go env GOPATH)/bin` is on your `PATH`.
+**`go: no such tool "goose"`** — the tool directives are missing from [go.mod](go.mod), which
+usually means an aggressive `go mod tidy` on Go 1.23 or older. Restore them with the
+`go get -tool` commands in [Requirements](#requirements), and check `go version` is 1.24+.
+
+**The first `make migrate-up` or `make sqlc` is slow** — expected. `go tool` compiles the
+tool on first use and caches the binary in the build cache; subsequent runs are immediate.

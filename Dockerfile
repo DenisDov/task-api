@@ -4,10 +4,9 @@ FROM golang:1.26-alpine AS build
 
 WORKDIR /src
 
-COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
-
+# No bare `go mod download` step: go.mod carries tool directives for goose and
+# sqlc, so it would pull their whole dependency trees. `go build ./cmd/api`
+# fetches only what the binary imports, and the cache mounts keep it warm.
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
