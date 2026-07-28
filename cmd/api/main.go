@@ -17,6 +17,10 @@ import (
 	"github.com/denysdovzhenko/task-api/internal/server"
 )
 
+// @title           Task API
+// @version         1.0
+// @description     A small REST API for managing tasks, backed by Postgres.
+// @BasePath        /v1
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if err := run(logger); err != nil {

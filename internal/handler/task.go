@@ -70,6 +70,19 @@ func validStatus(s string) bool {
 
 // ---- handlers ----
 
+// CreateTask godoc
+//
+//	@Summary		Create a task
+//	@Description	Creates a new task. An empty status defaults to "todo".
+//	@Tags			tasks
+//	@Accept			json
+//	@Produce		json
+//	@Param			task	body		taskInput	true	"Task to create"
+//	@Success		201		{object}	taskResponse
+//	@Failure		400		{object}	errorResponse	"malformed JSON body"
+//	@Failure		422		{object}	errorResponse	"validation failed"
+//	@Failure		500		{object}	errorResponse
+//	@Router			/tasks [post]
 func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	in, ok := decodeInput(w, r)
 	if !ok {
@@ -91,6 +104,16 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toTaskResponse(task))
 }
 
+// GetTask godoc
+//
+//	@Summary		Fetch a task
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			id	path		int	true	"Task ID"
+//	@Success		200	{object}	taskResponse
+//	@Failure		400	{object}	errorResponse	"invalid task id"
+//	@Failure		404	{object}	errorResponse	"task not found"
+//	@Router			/tasks/{id} [get]
 func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r)
 	if err != nil {
@@ -117,6 +140,19 @@ type listTasksResponse struct {
 	TotalItems int64          `json:"total_items"`
 }
 
+// ListTasks godoc
+//
+//	@Summary		List tasks
+//	@Description	Filter by status and paginate with page/page_size. Unparseable numeric
+//	@Description	values fall back to their defaults rather than erroring.
+//	@Tags			tasks
+//	@Produce		json
+//	@Param			status		query		string	false	"Filter by exact status"	Enums(todo, in_progress, done)
+//	@Param			page		query		int		false	"Page number"				default(1)
+//	@Param			page_size	query		int		false	"Page size, clamped to 100"	default(20)
+//	@Success		200			{object}	listTasksResponse
+//	@Failure		500			{object}	errorResponse
+//	@Router			/tasks [get]
 func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	page := parseIntQuery(r, "page", 1)
 	pageSize := parseIntQuery(r, "page_size", 20)
@@ -159,6 +195,20 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// UpdateTask godoc
+//
+//	@Summary		Replace a task
+//	@Description	Full replacement, not a patch — omitted fields reset to their defaults.
+//	@Tags			tasks
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		int			true	"Task ID"
+//	@Param			task	body		taskInput	true	"Replacement task"
+//	@Success		200		{object}	taskResponse
+//	@Failure		400		{object}	errorResponse	"invalid task id or malformed JSON body"
+//	@Failure		404		{object}	errorResponse	"task not found"
+//	@Failure		422		{object}	errorResponse	"validation failed"
+//	@Router			/tasks/{id} [put]
 func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r)
 	if err != nil {
@@ -189,6 +239,15 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toTaskResponse(task))
 }
 
+// DeleteTask godoc
+//
+//	@Summary		Delete a task
+//	@Tags			tasks
+//	@Param			id	path	int	true	"Task ID"
+//	@Success		204	"no content"
+//	@Failure		400	{object}	errorResponse	"invalid task id"
+//	@Failure		404	{object}	errorResponse	"task not found"
+//	@Router			/tasks/{id} [delete]
 func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r)
 	if err != nil {

@@ -1,0 +1,219 @@
+basePath: /v1
+definitions:
+  handler.errorResponse:
+    properties:
+      error:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
+  handler.listTasksResponse:
+    properties:
+      page:
+        type: integer
+      page_size:
+        type: integer
+      tasks:
+        items:
+          $ref: '#/definitions/handler.taskResponse'
+        type: array
+      total_items:
+        type: integer
+    type: object
+  handler.taskInput:
+    properties:
+      description:
+        type: string
+      due_date:
+        type: string
+      priority:
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  handler.taskResponse:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      due_date:
+        type: string
+      id:
+        type: integer
+      priority:
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: A small REST API for managing tasks, backed by Postgres.
+  title: Task API
+  version: "1.0"
+paths:
+  /tasks:
+    get:
+      description: |-
+        Filter by status and paginate with page/page_size. Unparseable numeric
+        values fall back to their defaults rather than erroring.
+      parameters:
+      - description: Filter by exact status
+        enum:
+        - todo
+        - in_progress
+        - done
+        in: query
+        name: status
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size, clamped to 100
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.listTasksResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: List tasks
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      description: Creates a new task. An empty status defaults to "todo".
+      parameters:
+      - description: Task to create
+        in: body
+        name: task
+        required: true
+        schema:
+          $ref: '#/definitions/handler.taskInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.taskResponse'
+        "400":
+          description: malformed JSON body
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "422":
+          description: validation failed
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: Create a task
+      tags:
+      - tasks
+  /tasks/{id}:
+    delete:
+      parameters:
+      - description: Task ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: no content
+        "400":
+          description: invalid task id
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: task not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: Delete a task
+      tags:
+      - tasks
+    get:
+      parameters:
+      - description: Task ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.taskResponse'
+        "400":
+          description: invalid task id
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: task not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: Fetch a task
+      tags:
+      - tasks
+    put:
+      consumes:
+      - application/json
+      description: Full replacement, not a patch — omitted fields reset to their defaults.
+      parameters:
+      - description: Task ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Replacement task
+        in: body
+        name: task
+        required: true
+        schema:
+          $ref: '#/definitions/handler.taskInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.taskResponse'
+        "400":
+          description: invalid task id or malformed JSON body
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: task not found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "422":
+          description: validation failed
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: Replace a task
+      tags:
+      - tasks
+swagger: "2.0"

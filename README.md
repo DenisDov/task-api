@@ -7,6 +7,9 @@ It is deliberately dependency-light: `net/http` with [chi](https://github.com/go
 queries generated from plain SQL, and [goose](https://github.com/pressly/goose) for migrations.
 No ORM, no framework.
 
+An OpenAPI spec is generated from handler comments by [swag](https://github.com/swaggo/swag) and
+served as Swagger UI at `/swagger/index.html`.
+
 ---
 
 ## Table of contents
@@ -44,11 +47,11 @@ No ORM, no framework.
 | [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
 | [Go](https://go.dev/dl/)                                 | 1.26+   | Running or building the API locally |
 
-[goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev) and
-[air](https://github.com/air-verse/air) are not separate installs — they're tracked as Go tool
-dependencies (`tool` block in [go.mod](go.mod)), pinned to v3.27.3, v1.30.0 and v1.67.3
-respectively. `go tool goose` / `go tool sqlc` / `go tool air` builds and caches the exact
-pinned version on first use — no `go install` or `PATH` setup required.
+[goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev), [air](https://github.com/air-verse/air)
+and [swag](https://github.com/swaggo/swag) are not separate installs — they're tracked as Go tool
+dependencies (`tool` block in [go.mod](go.mod)), pinned to v3.27.3, v1.30.0, v1.67.3 and v1.16.6
+respectively. `go tool goose` / `go tool sqlc` / `go tool air` / `go tool swag` builds and caches
+the exact pinned version on first use — no `go install` or `PATH` setup required.
 
 ## Quick start
 
@@ -130,14 +133,19 @@ Base URL: `http://localhost:${API_PORT:-8080}`
 
 All request and response bodies are JSON. Timestamps are RFC 3339.
 
-| Method   | Path             | Description                      | Success |
-| -------- | ---------------- | -------------------------------- | ------- |
-| `GET`    | `/healthz`       | Liveness probe (plain text `ok`) | `200`   |
-| `POST`   | `/v1/tasks`      | Create a task                    | `201`   |
-| `GET`    | `/v1/tasks`      | List tasks (filter + paginate)   | `200`   |
-| `GET`    | `/v1/tasks/{id}` | Fetch one task                   | `200`   |
-| `PUT`    | `/v1/tasks/{id}` | Replace a task                   | `200`   |
-| `DELETE` | `/v1/tasks/{id}` | Delete a task                    | `204`   |
+| Method   | Path                   | Description                      | Success |
+| -------- | ---------------------- | -------------------------------- | ------- |
+| `GET`    | `/healthz`             | Liveness probe (plain text `ok`) | `200`   |
+| `GET`    | `/swagger/index.html`  | Swagger UI                       | `200`   |
+| `POST`   | `/v1/tasks`            | Create a task                    | `201`   |
+| `GET`    | `/v1/tasks`            | List tasks (filter + paginate)   | `200`   |
+| `GET`    | `/v1/tasks/{id}`       | Fetch one task                   | `200`   |
+| `PUT`    | `/v1/tasks/{id}`       | Replace a task                   | `200`   |
+| `DELETE` | `/v1/tasks/{id}`       | Delete a task                    | `204`   |
+
+Interactive docs, generated from the handler comments in [task.go](internal/handler/task.go), are
+served at [`/swagger/index.html`](http://localhost:8080/swagger/index.html); the raw spec is at
+`/swagger/doc.json`.
 
 ### Task object
 
@@ -277,6 +285,7 @@ the handler-side validation, so bad data cannot reach the table even if it bypas
 ├── cmd
 │   └── api
 │       └── main.go             wiring: config, pgx pool, HTTP server, graceful shutdown
+├── docs                         GENERATED — swagger.json/yaml + docs.go, via `make swagger`
 ├── internal
 │   ├── config
 │   │   └── config.go           environment loading and validation
@@ -326,6 +335,7 @@ All commands come from the [Makefile](Makefile):
 | `make migrate-down`               | Roll back the most recent migration                 |
 | `make new-migration name=add_foo` | Scaffold a new timestamped SQL migration            |
 | `make sqlc`                       | Regenerate `internal/db/sqlc` from schema + queries |
+| `make swagger`                    | Regenerate `docs/` from handler comments            |
 | `make tidy`                       | `go mod tidy`                                       |
 
 ### Changing the database
@@ -334,7 +344,9 @@ All commands come from the [Makefile](Makefile):
 2. `make migrate-up` to apply it.
 3. Add or edit queries in [internal/db/query/tasks.sql](internal/db/query/tasks.sql).
 4. `make sqlc` to regenerate the typed Go code.
-5. Update the handlers and DTOs to match.
+5. Update the handlers and DTOs to match, including the `@Param`/`@Success` annotations above
+   each handler in [task.go](internal/handler/task.go).
+6. `make swagger` to regenerate `docs/` from those annotations.
 
 sqlc reads the migrations directory as its schema, so step 1 must happen before step 4 —
 otherwise codegen will not know about the new columns.

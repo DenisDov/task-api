@@ -6,7 +6,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	httpSwagger "github.com/swaggo/http-swagger"
 
+	_ "github.com/denysdovzhenko/task-api/docs"
 	"github.com/denysdovzhenko/task-api/internal/handler"
 )
 
@@ -22,6 +24,8 @@ func New(h *handler.Handler) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+
+	r.Get("/swagger/*", httpSwagger.WrapHandler)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Route("/tasks", func(r chi.Router) {
