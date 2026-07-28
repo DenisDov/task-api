@@ -22,9 +22,12 @@ Everything routine lives in the [Makefile](Makefile), which does `include .env` 
 | `make new-migration name=add_foo` | Scaffold a timestamped goose migration                       |
 | `make sqlc`                       | Regenerate `internal/db/sqlc` from migrations + queries       |
 | `make tidy`                       | `go mod tidy`                                                |
+| `make test`                       | `go test ./...`                                              |
 
-Verification: `go build ./...` and `go vet ./...`. There is **no test suite and no linter
-config** — don't reference `make test` or `make lint`; they don't exist.
+Verification: `go build ./...`, `go vet ./...`, `make test`. There is **no linter config** —
+don't reference `make lint`, it doesn't exist. Tests are unit-only (`internal/handler`,
+against a fake `sqlc.Querier`) and need no database or `.env`; everything else in this table
+does.
 
 Running only the DB on the host is the fastest dev loop:
 
@@ -53,7 +56,11 @@ Boundaries that matter:
   `taskResponse`). Adding a DB column does not expose it on the wire until the DTO and
   `toTaskResponse` are updated — that's intentional.
 - **`Handler` depends on the `sqlc.Querier` interface**, not the concrete pool. That's the
-  seam for testing the HTTP layer with a fake instead of a live database.
+  seam for testing the HTTP layer with a fake instead of a live database — see
+  `fakeQuerier` in [fake_querier_test.go](internal/handler/fake_querier_test.go) and the
+  handler tests in [task_test.go](internal/handler/task_test.go). Those tests live in
+  `package handler` (not `handler_test`) so they can build a `Handler{q: fake, ...}` literal
+  directly — `q` is unexported and there's no constructor that takes a `Querier`.
 
 ## Conventions and gotchas
 

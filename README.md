@@ -42,10 +42,10 @@ served as Swagger UI at `/swagger/index.html`.
 
 ## Requirements
 
-| Tool                                                     | Version | Needed for                          |
-| --------------------------------------------------------- | ------- | ------------------------------------ |
+| Tool                                                    | Version | Needed for                          |
+| ------------------------------------------------------- | ------- | ----------------------------------- |
 | [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
-| [Go](https://go.dev/dl/)                                 | 1.26+   | Running or building the API locally |
+| [Go](https://go.dev/dl/)                                | 1.26+   | Running or building the API locally |
 
 [goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev), [air](https://github.com/air-verse/air)
 and [swag](https://github.com/swaggo/swag) are not separate installs — they're tracked as Go tool
@@ -133,15 +133,15 @@ Base URL: `http://localhost:${API_PORT:-8080}`
 
 All request and response bodies are JSON. Timestamps are RFC 3339.
 
-| Method   | Path                   | Description                      | Success |
-| -------- | ---------------------- | -------------------------------- | ------- |
-| `GET`    | `/healthz`             | Liveness probe (plain text `ok`) | `200`   |
-| `GET`    | `/swagger/index.html`  | Swagger UI                       | `200`   |
-| `POST`   | `/v1/tasks`            | Create a task                    | `201`   |
-| `GET`    | `/v1/tasks`            | List tasks (filter + paginate)   | `200`   |
-| `GET`    | `/v1/tasks/{id}`       | Fetch one task                   | `200`   |
-| `PUT`    | `/v1/tasks/{id}`       | Replace a task                   | `200`   |
-| `DELETE` | `/v1/tasks/{id}`       | Delete a task                    | `204`   |
+| Method   | Path                  | Description                      | Success |
+| -------- | --------------------- | -------------------------------- | ------- |
+| `GET`    | `/healthz`            | Liveness probe (plain text `ok`) | `200`   |
+| `GET`    | `/swagger/index.html` | Swagger UI                       | `200`   |
+| `POST`   | `/v1/tasks`           | Create a task                    | `201`   |
+| `GET`    | `/v1/tasks`           | List tasks (filter + paginate)   | `200`   |
+| `GET`    | `/v1/tasks/{id}`      | Fetch one task                   | `200`   |
+| `PUT`    | `/v1/tasks/{id}`      | Replace a task                   | `200`   |
+| `DELETE` | `/v1/tasks/{id}`      | Delete a task                    | `204`   |
 
 Interactive docs, generated from the handler comments in [task.go](internal/handler/task.go), are
 served at [`/swagger/index.html`](http://localhost:8080/swagger/index.html); the raw spec is at
@@ -337,6 +337,7 @@ All commands come from the [Makefile](Makefile):
 | `make sqlc`                       | Regenerate `internal/db/sqlc` from schema + queries |
 | `make swagger`                    | Regenerate `docs/` from handler comments            |
 | `make tidy`                       | `go mod tidy`                                       |
+| `make test`                       | `go test ./...`                                     |
 
 ### Changing the database
 
@@ -357,9 +358,19 @@ override applies to nullable _or_ non-nullable columns but not both, hence the t
 
 ### Tests
 
-There is no test suite yet. The `sqlc.Querier` interface in
-[querier.go](internal/db/sqlc/querier.go) is the intended seam: implement it with a fake and
-construct a `Handler` around it to exercise the HTTP layer without a live database.
+`internal/handler` has unit tests (`make test` / `go test ./...`) covering `taskInput`
+validation and the HTTP handlers. They run against a `fakeQuerier`
+([fake_querier_test.go](internal/handler/fake_querier_test.go)) implementing the
+`sqlc.Querier` interface from [querier.go](internal/db/sqlc/querier.go), so no live database
+is needed. Requests are dispatched through a small chi router in
+[task_test.go](internal/handler/task_test.go) that mirrors the real `/v1/tasks` routes, so
+`{id}` URL params resolve the same way they do in production.
+
+Coverage is intentionally shallow — one or two cases per handler (happy path plus the most
+important edge case), not an exhaustive matrix. There's no integration test against a real
+Postgres instance yet; if that's added later, it should live alongside the `sqlc.Queries` type
+and run against a migrated test database (e.g. via `testcontainers-go` or the `db` Compose
+service), separate from these fast in-memory unit tests.
 
 ## Docker
 
