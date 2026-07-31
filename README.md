@@ -338,6 +338,48 @@ All commands come from the [Makefile](Makefile):
 | `make swagger`                    | Regenerate `docs/` from handler comments            |
 | `make tidy`                       | `go mod tidy`                                       |
 | `make test`                       | `go test ./...`                                     |
+| `make db-backup`                  | Dump the Compose Postgres database to `backups/`    |
+| `make db-restore file=...`        | Restore a custom-format dump into Compose Postgres  |
+
+### Commit conventions
+
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
+Commit messages should follow [`Conventional Commits`](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+Use one of these commit types:
+
+```text
+build
+chore
+ci
+docs
+feat
+fix
+perf
+refactor
+revert
+style
+test
+```
+
+Examples:
+
+```text
+feat: allow provided config object to extend other configs
+
+BREAKING CHANGE: `extends` key in config file is now used for extending other config files
+```
+
+Keep the type lowercase, write a non-empty subject, and omit the trailing period.
+Keep the commit header to 100 characters or fewer.
 
 ### Changing the database
 
