@@ -1,0 +1,30 @@
+---
+title: Tests
+description: Unit tests against a fake Querier — what they cover, and what they deliberately don't.
+---
+
+```bash
+make test
+```
+
+`internal/handler` has unit tests covering `taskInput` validation and the HTTP handlers. They run
+against a `fakeQuerier` (`internal/handler/fake_querier_test.go`) implementing the `sqlc.Querier`
+interface from `internal/db/sqlc/querier.go`, so **no live database or `.env` is needed**.
+
+Requests are dispatched through a small chi router in `internal/handler/task_test.go` that mirrors
+the real `/v1/tasks` routes, so `{id}` URL params resolve the same way they do in production.
+
+<Callout type="note" title="Why these live in package handler">
+  The tests are in `package handler`, not `handler_test`, so they can build a
+  `Handler{q: fake, ...}` literal directly — `q` is unexported and there is no constructor that
+  takes a `Querier`.
+</Callout>
+
+## Coverage is intentionally shallow
+
+One or two cases per handler — the happy path plus the most important edge case — not an
+exhaustive matrix.
+
+There is no integration test against a real Postgres instance yet. If one is added, it should live
+alongside the `sqlc.Queries` type and run against a migrated test database (via
+`testcontainers-go` or the `db` Compose service), separate from these fast in-memory unit tests.

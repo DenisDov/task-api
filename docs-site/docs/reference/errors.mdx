@@ -1,0 +1,43 @@
+---
+title: Errors
+description: Status codes, the validation error shape, and why responses never leak internals.
+---
+
+Errors are JSON with an `error` message. Validation failures add a `fields` map.
+
+| Status                      | When                                         |
+| --------------------------- | -------------------------------------------- |
+| `400 Bad Request`           | Non-numeric `{id}`, or a malformed JSON body |
+| `404 Not Found`             | No task with that id                         |
+| `422 Unprocessable Entity`  | Body parsed but failed validation            |
+| `500 Internal Server Error` | Database or unexpected server failure        |
+
+```json
+{
+  "error": "validation failed",
+  "fields": {
+    "title": "title is required",
+    "priority": "priority must be between 0 and 3"
+  }
+}
+```
+
+<Callout type="warning" title="Internals are never returned to clients">
+  Server-side failures log the underlying error with `h.logger.Error` and return a generic message
+  via `writeError` / `writeValidationError` in `internal/handler/errors.go`. `pgx.ErrNoRows` maps
+  to 404.
+</Callout>
+
+## Query params degrade rather than error
+
+Unparseable `page` / `page_size` values fall back to their defaults instead of returning 400, and
+`page_size` is clamped to a maximum of 100 so a client can never request unbounded rows.
+
+| Parameter   | Type    | Default | Notes                                    |
+| ----------- | ------- | ------- | ---------------------------------------- |
+| `status`    | string  | —       | Exact match; omit to return every status |
+| `page`      | integer | `1`     | Values below 1 fall back to 1            |
+| `page_size` | integer | `20`    | Clamped to a maximum of 100              |
+
+`total_items` in the list response counts every row matching the `status` filter, not just the
+current page. Results are ordered by `created_at` descending.

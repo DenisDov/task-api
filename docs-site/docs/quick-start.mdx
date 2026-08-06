@@ -1,0 +1,62 @@
+---
+title: Quick start
+description: Bring up Postgres and the API, apply migrations, and create your first task.
+---
+
+<Steps>
+  <Step title="Clone and configure">
+    Every `make` target does `include .env` at the top, so the file must exist before any of them
+    will run.
+
+    ```bash
+    git clone https://github.com/denysdovzhenko/task-api.git
+    cd task-api
+    cp .env.example .env
+    ```
+  </Step>
+
+  <Step title="Bring up Postgres and the API">
+    ```bash
+    make up
+    ```
+  </Step>
+
+  <Step title="Apply migrations">
+    The containers do **not** run migrations automatically.
+
+    ```bash
+    make migrate-up
+    ```
+  </Step>
+
+  <Step title="Verify">
+    ```bash
+    curl -i http://localhost:8080/healthz
+    ```
+  </Step>
+
+  <Step title="Create your first task">
+    ```bash
+    curl -s -X POST http://localhost:8080/v1/tasks \
+      -H 'Content-Type: application/json' \
+      -d '{"title":"Write the README","priority":2,"status":"in_progress"}'
+    ```
+  </Step>
+</Steps>
+
+Tear everything down — the `postgres_data` volume survives:
+
+```bash
+make down
+```
+
+## Running the API outside Docker
+
+Useful when you want fast rebuilds and a debugger. Start only the database, then run the binary
+on the host — `make run` points `DATABASE_URL` at `localhost:5432`.
+
+```bash
+docker compose up -d db && make migrate-up && make run
+```
+
+Swap the last command for `make dev` to get live reload via air.

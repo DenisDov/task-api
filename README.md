@@ -10,6 +10,10 @@ No ORM, no framework.
 An OpenAPI spec is generated from handler comments by [swag](https://github.com/swaggo/swag) and
 served as Swagger UI at `/swagger/index.html`.
 
+A full documentation site — this README's content plus an interactive API reference built from
+the same spec — lives in [docs-site/](docs-site) and is built with [Blume](https://useblume.dev).
+Run it with `make docs-dev`.
+
 ---
 
 ## Table of contents
@@ -340,6 +344,8 @@ All commands come from the [Makefile](Makefile):
 | `make test`                       | `go test ./...`                                     |
 | `make db-backup`                  | Dump the Compose Postgres database to `backups/`    |
 | `make db-restore file=...`        | Restore a custom-format dump into Compose Postgres  |
+| `make docs-dev`                   | Run the `docs-site/` documentation site locally     |
+| `make docs-build`                 | Static production build of `docs-site/` into `dist/`|
 
 ### Commit conventions
 

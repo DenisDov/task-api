@@ -1,0 +1,41 @@
+---
+title: Commit conventions
+description: Conventional Commits, the accepted types, and the header limit.
+---
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+Use one of these types:
+
+```text
+build
+chore
+ci
+docs
+feat
+fix
+perf
+refactor
+revert
+style
+test
+```
+
+Examples:
+
+```text
+feat: allow provided config object to extend other configs
+
+BREAKING CHANGE: `extends` key in config file is now used for extending other config files
+```
+
+Keep the type lowercase, write a non-empty subject, and omit the trailing period. Keep the commit
+header to 100 characters or fewer.

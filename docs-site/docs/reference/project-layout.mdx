@@ -1,0 +1,59 @@
+---
+title: Project layout
+description: Where everything lives, and the two boundaries worth knowing about.
+---
+
+```text
+.
+├── cmd
+│   └── api
+│       └── main.go             wiring: config, pgx pool, HTTP server, graceful shutdown
+├── docs                         GENERATED — swagger.json/yaml + docs.go, via `make swagger`
+├── docs-site                    this documentation site (Blume)
+├── internal
+│   ├── config
+│   │   └── config.go           environment loading and validation
+│   ├── db
+│   │   ├── migrations          goose SQL migrations (the sqlc schema source)
+│   │   │   └── 00001_create_tasks.sql
+│   │   ├── query               hand-written SQL; the input to sqlc
+│   │   │   └── tasks.sql
+│   │   └── sqlc                GENERATED — do not edit by hand
+│   │       ├── db.go
+│   │       ├── models.go
+│   │       ├── querier.go
+│   │       └── tasks.sql.go
+│   ├── handler                 HTTP handlers, request/response DTOs, validation, error writers
+│   │   ├── errors.go
+│   │   ├── handler.go
+│   │   └── task.go
+│   └── server
+│       └── server.go           chi router, middleware, route table
+├── Dockerfile                  multi-stage build → distroless non-root image
+├── Makefile                    day-to-day commands
+├── docker-compose.yaml         postgres + api services
+└── sqlc.yaml                   codegen configuration
+```
+
+Regenerate with `tree -I '.git|.claude|node_modules' --dirsfirst`.
+
+## Request flow
+
+```text
+cmd/api/main.go  →  internal/server  →  internal/handler  →  internal/db/sqlc  →  Postgres
+ config, pool,       chi router +        DTOs, validation,     generated
+ graceful shutdown   middleware          error writers
+```
+
+## Boundaries that matter
+
+<Callout type="danger" title="internal/db/sqlc/ is generated — never hand-edit it">
+  Change `internal/db/query/tasks.sql`, then run `make sqlc`.
+</Callout>
+
+- **sqlc's schema source is the migrations directory**, not a separate schema file. A new column
+  must exist in an applied migration *before* `make sqlc`, or codegen won't see it.
+- **DTOs in `internal/handler` are separate from `sqlc` models** (`taskInput`, `taskResponse`), so
+  the wire format evolves independently of the schema.
+- **`Handler` depends on the `sqlc.Querier` interface**, not the concrete pool. That's the seam for
+  testing the HTTP layer with a fake instead of a live database.

@@ -1,0 +1,45 @@
+---
+title: Troubleshooting
+description: The errors you are most likely to hit, and what they actually mean.
+---
+
+<Accordion>
+  <AccordionItem title="DATABASE_URL is required">
+    The API exits immediately when the variable is unset. With Compose this means `.env` is missing
+    or incomplete; running the binary directly means you need `make run` (which sets it) rather
+    than a bare `go run ./cmd/api`.
+  </AccordionItem>
+
+  <AccordionItem title='relation "tasks" does not exist'>
+    Migrations have not been applied. Run `make migrate-up` — nothing in the container startup path
+    applies them for you.
+  </AccordionItem>
+
+  <AccordionItem title="make up fails with POSTGRES_USER is required">
+    Compose requires the `POSTGRES_*` variables and fails fast rather than silently defaulting.
+    Copy `.env.example` to `.env`.
+  </AccordionItem>
+
+  <AccordionItem title="Port 5432 already in use">
+    Another Postgres is running on the host. Stop it, or change the published port in
+    `docker-compose.yaml` (and `DB_URL` in the Makefile to match).
+  </AccordionItem>
+
+  <AccordionItem title="make run fails with address already in use on :8080">
+    An `api` container from a previous `make up` is still running and holding the port. `make down`
+    (or `docker stop task-api-api-1`) frees it before `make run` can bind the same port on the
+    host.
+  </AccordionItem>
+
+  <AccordionItem title="go: no matching versions for goose or sqlc">
+    The module cache can't reach the network on the first `go tool goose` / `go tool sqlc`
+    invocation. Both are pinned as tool dependencies in `go.mod`; run `go mod download` with
+    network access once and the pinned binaries build from the local module cache after that.
+  </AccordionItem>
+
+  <AccordionItem title="The API reference is missing an endpoint you just added">
+    The reference is built from `docs/swagger.json`. Run `make swagger` in the repo root to
+    regenerate it from the handler annotations, then `npm run spec` (or restart `npm run dev`) in
+    `docs-site/`.
+  </AccordionItem>
+</Accordion>
