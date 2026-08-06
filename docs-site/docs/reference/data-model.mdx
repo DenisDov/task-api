@@ -1,0 +1,71 @@
+---
+title: Data model
+description: The single tasks table, its constraints, and the indexes behind the API's access patterns.
+---
+
+Single table, defined in `internal/db/migrations/00001_create_tasks.sql`:
+
+```sql
+CREATE TABLE tasks (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title       TEXT        NOT NULL,
+    description TEXT        NOT NULL DEFAULT '',
+    status      TEXT        NOT NULL DEFAULT 'todo'
+                    CHECK (status IN ('todo', 'in_progress', 'done')),
+    priority    SMALLINT    NOT NULL DEFAULT 0,
+    due_date    TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+Indexes back the two access patterns the API has: `idx_tasks_status` for the status filter and
+`idx_tasks_created_at` for the default ordering. The `status` CHECK constraint mirrors the
+handler-side validation, so bad data cannot reach the table even if it bypasses the API.
+
+## The task object on the wire
+
+```json
+{
+  "id": 1,
+  "title": "Write the README",
+  "description": "",
+  "status": "in_progress",
+  "priority": 2,
+  "due_date": null,
+  "created_at": "2026-07-27T10:31:04.512338Z",
+  "updated_at": "2026-07-27T10:31:04.512338Z"
+}
+```
+
+<Callout type="note" title="DTOs are separate from DB models">
+  `internal/handler` defines its own `taskResponse` and `taskInput` types, so the wire format can
+  evolve independently of the schema and a new column is never accidentally exposed. Adding a
+  column does not put it in the API until the DTO and `toTaskResponse` are updated.
+</Callout>
+
+## The status enum lives in three places
+
+These must stay in sync:
+
+<Tree>
+  <Tree.Folder name="internal" defaultOpen>
+    <Tree.Folder name="handler" defaultOpen>
+      <Tree.File name="task.go" />
+    </Tree.Folder>
+    <Tree.Folder name="db/migrations" defaultOpen>
+      <Tree.File name="00001_create_tasks.sql" />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>
+
+1. `validStatus` in `internal/handler/task.go`
+2. The `CHECK` constraint in `internal/db/migrations/00001_create_tasks.sql`
+3. This page
+
+## PUT is a full replacement
+
+`PUT /v1/tasks/{id}` is not a patch. Every omitted field is reset to its default — omitting
+`status` sets the task back to `todo`, omitting `due_date` clears it. Send the complete object.
+
+Any new field with a default needs the same treatment in both `CreateTask` and `UpdateTask`.

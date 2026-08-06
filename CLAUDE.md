@@ -23,6 +23,7 @@ Everything routine lives in the [Makefile](Makefile), which does `include .env` 
 | `make sqlc`                       | Regenerate `internal/db/sqlc` from migrations + queries       |
 | `make tidy`                       | `go mod tidy`                                                |
 | `make test`                       | `go test ./...`                                              |
+| `make docs-dev` / `docs-build`    | Run / build the `docs-site/` documentation site               |
 
 Verification: `go build ./...`, `go vet ./...`, `make test`. There is **no linter config** —
 don't reference `make lint`, it doesn't exist. Tests are unit-only (`internal/handler`,
@@ -84,3 +85,13 @@ Boundaries that matter:
   `relation "tasks" does not exist` always means `make migrate-up` was skipped.
 - **The container always listens on `8080`.** `API_PORT` only changes the host-side port
   mapping in Compose.
+- **`docs-site/` is the only part of the repo that needs Node** (22.12+). It's a
+  [Blume](https://useblume.dev) site, fully separate from the Go build. Its API reference is
+  generated from `docs/swagger.json` — swaggo emits Swagger 2.0, so
+  [docs-site/scripts/build-spec.mjs](docs-site/scripts/build-spec.mjs) converts it to OpenAPI 3
+  as `docs-site/openapi.json` (git-ignored, rebuilt by `npm run spec`, which `predev`/`prebuild`
+  run automatically). **Changing handler annotations needs `make swagger` first** — the
+  converter reads the committed spec, not the Go source. Sidebar order and group titles come
+  from the `meta.ts` files under `docs-site/docs/`, not from `blume.config.ts`; the config's
+  `navigation.tabs` entry pointing at `/api` is what surfaces the generated reference pages at
+  all.

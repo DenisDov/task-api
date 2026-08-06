@@ -1,0 +1,30 @@
+---
+title: Configuration
+description: The environment variables read by Compose, the Makefile, and the API binary.
+---
+
+`.env` is read by Docker Compose and by the Makefile. Copy `.env.example` and adjust.
+
+| Variable            | Required | Default | Description                                    |
+| ------------------- | -------- | ------- | ---------------------------------------------- |
+| `POSTGRES_USER`     | yes      | —       | Postgres role for the `db` container           |
+| `POSTGRES_PASSWORD` | yes      | —       | Password for that role                         |
+| `POSTGRES_DB`       | yes      | —       | Database name                                  |
+| `API_PORT`          | no       | `8080`  | Host port mapped to the API container's `8080` |
+
+The API binary itself reads only these two variables from its own environment:
+
+| Variable       | Required | Default | Description                                          |
+| -------------- | -------- | ------- | ---------------------------------------------------- |
+| `DATABASE_URL` | yes      | —       | Postgres connection string; startup fails without it |
+| `HTTP_ADDR`    | no       | `:8080` | Listen address                                       |
+
+Compose builds `DATABASE_URL` for the `api` service from the `POSTGRES_*` values, pointing at the
+`db` service on the internal network. `make run` builds the same URL against `localhost`.
+
+<Callout type="warning" title="API_PORT does not change the container's port">
+  The container always listens on `8080`. `API_PORT` only changes the host-side port mapping in
+  Compose.
+</Callout>
+
+`.env` is git-ignored; `.env.example` is the template that is committed.

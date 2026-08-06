@@ -1,0 +1,30 @@
+---
+title: Docker
+description: The two-stage build, the distroless runtime image, and volume behaviour.
+---
+
+The `Dockerfile` is a two-stage build. Stage one compiles a static binary on `golang:1.26-alpine`
+with `CGO_ENABLED=0` and `-ldflags="-s -w"`, using BuildKit cache mounts for the module and build
+caches so rebuilds stay fast. Stage two copies that single binary into
+`gcr.io/distroless/static-debian12:nonroot` — no shell, no package manager, running as a non-root
+user.
+
+The Go and Alpine versions are build args, so they can be overridden without editing the file.
+
+<Callout type="warning" title="The container always listens on 8080">
+  `API_PORT` only changes the host-side port mapping in Compose.
+</Callout>
+
+## Volumes
+
+Postgres data lives in the named `postgres_data` volume, so `make down` preserves your rows. To
+start genuinely clean:
+
+```bash
+docker compose down -v
+```
+
+<Callout type="danger" title="Nothing applies migrations automatically">
+  Not the container entrypoint, not `make up`. `relation "tasks" does not exist` always means
+  `make migrate-up` was skipped.
+</Callout>

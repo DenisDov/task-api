@@ -1,0 +1,57 @@
+---
+title: Changing the database
+description: The migration → query → codegen → handler → spec sequence, and why the order matters.
+---
+
+<Steps>
+  <Step title="Create the migration">
+    ```bash
+    make new-migration name=add_something
+    ```
+
+    Fill in the `Up` and `Down` blocks.
+  </Step>
+
+  <Step title="Apply it">
+    ```bash
+    make migrate-up
+    ```
+  </Step>
+
+  <Step title="Add or edit queries">
+    In `internal/db/query/tasks.sql`.
+  </Step>
+
+  <Step title="Regenerate the typed Go code">
+    ```bash
+    make sqlc
+    ```
+  </Step>
+
+  <Step title="Update the handlers and DTOs">
+    Including the `@Param` / `@Success` annotations above each handler in
+    `internal/handler/task.go`.
+  </Step>
+
+  <Step title="Regenerate the spec">
+    ```bash
+    make swagger
+    ```
+
+    Then `cd docs-site && npm run spec` (or just `npm run dev`) to refresh the API reference.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Step 1 must happen before step 4">
+  sqlc reads the migrations directory as its schema, so a new column must exist in an applied
+  migration before `make sqlc` — otherwise codegen will not know about it.
+</Callout>
+
+## Nullable params and timestamps
+
+Nullable SQL params use `sqlc.narg`, which surfaces as `pgtype.Text` in Go — see the `status`
+filter in `ListTasks`.
+
+The `timestamptz` overrides in `sqlc.yaml` map timestamps to `time.Time` and nullable ones to
+`*time.Time`, instead of the default `pgtype.Timestamptz`. A `db_type` override applies to
+nullable *or* non-nullable columns but not both, hence the two entries.

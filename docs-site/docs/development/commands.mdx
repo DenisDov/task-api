@@ -1,0 +1,62 @@
+---
+title: Commands
+description: Every Makefile target, and how the docs site is built.
+---
+
+All commands come from the `Makefile`, which does `include .env` at the top — **every `make`
+target fails without a `.env` file**.
+
+| Command                           | What it does                                        |
+| --------------------------------- | --------------------------------------------------- |
+| `make up`                         | Build and start `db` + `api` in the background      |
+| `make down`                       | Stop and remove the containers                      |
+| `make run`                        | Run the API on the host against `localhost:5432`    |
+| `make dev`                        | Same as `make run`, but live-reloading via air      |
+| `make migrate-up`                 | Apply all pending migrations                        |
+| `make migrate-down`               | Roll back the most recent migration                 |
+| `make new-migration name=add_foo` | Scaffold a new timestamped SQL migration            |
+| `make sqlc`                       | Regenerate `internal/db/sqlc` from schema + queries |
+| `make swagger`                    | Regenerate `docs/` from handler comments            |
+| `make tidy`                       | `go mod tidy`                                       |
+| `make test`                       | `go test ./...`                                     |
+| `make db-backup`                  | Dump the Compose Postgres database to `backups/`    |
+| `make db-restore file=...`        | Restore a custom-format dump into Compose Postgres  |
+
+Verification before committing: `go build ./...`, `go vet ./...`, `make test`.
+
+<Callout type="note">
+  There is no linter config in this repo — there is no `make lint` target.
+</Callout>
+
+## This documentation site
+
+The site lives in `docs-site/` and is the only part of the repo that needs Node (22.12+). It is
+fully separate from the Go build.
+
+```bash
+cd docs-site
+npm install
+npm run dev
+```
+
+| Command         | What it does                                                       |
+| --------------- | ------------------------------------------------------------------ |
+| `npm run spec`  | Convert `../docs/swagger.json` to `openapi.json` (OpenAPI 3)       |
+| `npm run dev`   | Local dev server with hot reload (runs `spec` first)               |
+| `npm run build` | Static production build into `dist/` (runs `spec` first)           |
+| `npm run doctor`| Blume's config and content diagnostics                             |
+
+The API reference at `/api` is generated from the same swaggo annotations that produce the
+served Swagger UI, so it never drifts from the handlers.
+
+<Callout type="warning" title="Regenerate the spec after changing handler annotations">
+  `npm run spec` reads `docs/swagger.json`, which is written by `make swagger`. Run `make swagger`
+  from the repo root first, or the reference will show the previous version of the API.
+</Callout>
+
+By default the reference's request playground points at `http://localhost:8080/v1`. Override it
+for another environment:
+
+```bash
+DOCS_API_ORIGIN=https://api.example.com npm run build
+```

@@ -5,7 +5,7 @@ DB_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:5432/$(POST
 MIGRATIONS_DIR := internal/db/migrations
 BACKUP_DIR := backups
 
-.PHONY: up down migrate-up migrate-down new-migration sqlc swagger run dev tidy test db-backup db-restore
+.PHONY: up down migrate-up migrate-down new-migration sqlc swagger run dev tidy test db-backup db-restore docs-dev docs-build
 
 up:            ; docker compose up -d --build
 down:          ; docker compose down
@@ -20,6 +20,11 @@ run:           ; DATABASE_URL="$(DB_URL)" go run ./cmd/api
 dev:           ; DATABASE_URL="$(DB_URL)" go tool air
 tidy:          ; go mod tidy
 test:          ; go test ./...
+
+# Docs site (docs-site/). Both targets regenerate openapi.json from docs/swagger.json
+# first; run `make swagger` beforehand if the handler annotations changed.
+docs-dev:      ; npm --prefix docs-site install && npm --prefix docs-site run dev
+docs-build:    ; npm --prefix docs-site ci && npm --prefix docs-site run build
 
 db-backup:
 	@mkdir -p $(BACKUP_DIR)

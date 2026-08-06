@@ -1,0 +1,49 @@
+---
+title: Task API
+description: A small, production-shaped REST API for managing tasks, written in Go with PostgreSQL.
+---
+
+It is deliberately dependency-light: `net/http` with [chi](https://github.com/go-chi/chi) for
+routing, [pgx](https://github.com/jackc/pgx) for the database, [sqlc](https://sqlc.dev) for
+type-safe queries generated from plain SQL, and [goose](https://github.com/pressly/goose) for
+migrations. No ORM, no framework.
+
+<CardGroup cols={2}>
+  <Card title="Quick start" href="/quick-start" icon="rocket" arrow>
+    Clone, bring up Postgres, apply migrations, create your first task.
+  </Card>
+  <Card title="API reference" href="/api" icon="code" arrow>
+    Every endpoint, generated from the handler annotations.
+  </Card>
+</CardGroup>
+
+## Features
+
+- Full CRUD for tasks over a versioned `/v1` API
+- Filtering by status and offset/limit pagination with a total count
+- Request validation with per-field error messages (HTTP 422)
+- Type-safe database access — Go code generated from `.sql` files by sqlc
+- Versioned SQL migrations via goose
+- Structured JSON logging (`log/slog`)
+- Graceful shutdown on `SIGINT`/`SIGTERM` with a 10s drain window
+- Request IDs, panic recovery, and a 15s request timeout middleware
+- `/healthz` liveness endpoint
+- Multi-stage Docker build producing a distroless, non-root image
+
+## Requirements
+
+| Tool                                                    | Version | Needed for                          |
+| ------------------------------------------------------- | ------- | ----------------------------------- |
+| [Docker](https://docs.docker.com/get-docker/) + Compose | recent  | Running Postgres and/or the API     |
+| [Go](https://go.dev/dl/)                                | 1.26+   | Running or building the API locally |
+
+[goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev),
+[air](https://github.com/air-verse/air) and [swag](https://github.com/swaggo/swag) are not
+separate installs — they're tracked as Go tool dependencies (the `tool` block in `go.mod`),
+pinned to v3.27.3, v1.30.0, v1.67.3 and v1.16.6 respectively. `go tool goose` / `go tool sqlc` /
+`go tool air` / `go tool swag` builds and caches the exact pinned version on first use.
+
+<Callout type="info">
+  No `go install` or `PATH` setup is required — the pinned binaries build from the local module
+  cache.
+</Callout>
