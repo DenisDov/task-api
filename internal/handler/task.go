@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -34,9 +33,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task, err := h.q.CreateTask(r.Context(), in.toCreateParams())
-	if err != nil {
-		h.logger.Error("create task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not create task")
+	if writeQueryError(w, h.logger, err, "create task") {
 		return
 	}
 	writeJSON(w, http.StatusCreated, toTaskResponse(task))
@@ -59,13 +56,7 @@ func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task, err := h.q.GetTask(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "task not found")
-			return
-		}
-		h.logger.Error("get task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not fetch task")
+	if writeQueryError(w, h.logger, err, "fetch task") {
 		return
 	}
 	writeJSON(w, http.StatusOK, toTaskResponse(task))
@@ -112,15 +103,11 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 	tasks, err := h.q.ListTasks(r.Context(), sqlc.ListTasksParams{
 		Status: status, Limit: pageSize, Offset: (page - 1) * pageSize,
 	})
-	if err != nil {
-		h.logger.Error("list tasks", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not list tasks")
+	if writeQueryError(w, h.logger, err, "list tasks") {
 		return
 	}
 	total, err := h.q.CountTasks(r.Context(), status)
-	if err != nil {
-		h.logger.Error("count tasks", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not list tasks")
+	if writeQueryError(w, h.logger, err, "count tasks") {
 		return
 	}
 
@@ -158,13 +145,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task, err := h.q.UpdateTask(r.Context(), in.toUpdateParams(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "task not found")
-			return
-		}
-		h.logger.Error("update task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not update task")
+	if writeQueryError(w, h.logger, err, "update task") {
 		return
 	}
 	writeJSON(w, http.StatusOK, toTaskResponse(task))
@@ -186,13 +167,10 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.q.DeleteTask(r.Context(), id)
-	if err != nil {
-		h.logger.Error("delete task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not delete task")
-		return
+	if err == nil && rows == 0 {
+		err = pgx.ErrNoRows
 	}
-	if rows == 0 {
-		writeError(w, http.StatusNotFound, "task not found")
+	if writeQueryError(w, h.logger, err, "delete task") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
