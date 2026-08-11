@@ -44,6 +44,13 @@ type taskInput struct {
 	DueDate     *time.Time `json:"due_date"`
 }
 
+func (in taskInput) normalized() taskInput {
+	if in.Status == "" {
+		in.Status = "todo"
+	}
+	return in
+}
+
 func (in taskInput) validate() map[string]string {
 	errs := map[string]string{}
 	if strings.TrimSpace(in.Title) == "" {
@@ -88,13 +95,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	status := in.Status
-	if status == "" {
-		status = "todo"
-	}
 	task, err := h.q.CreateTask(r.Context(), sqlc.CreateTaskParams{
 		Title: in.Title, Description: in.Description,
-		Status: status, Priority: in.Priority, DueDate: in.DueDate,
+		Status: in.Status, Priority: in.Priority, DueDate: in.DueDate,
 	})
 	if err != nil {
 		h.logger.Error("create task", "err", err)
@@ -219,13 +222,9 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	status := in.Status
-	if status == "" {
-		status = "todo"
-	}
 	task, err := h.q.UpdateTask(r.Context(), sqlc.UpdateTaskParams{
 		ID: id, Title: in.Title, Description: in.Description,
-		Status: status, Priority: in.Priority, DueDate: in.DueDate,
+		Status: in.Status, Priority: in.Priority, DueDate: in.DueDate,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -275,6 +274,7 @@ func decodeInput(w http.ResponseWriter, r *http.Request) (taskInput, bool) {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return taskInput{}, false
 	}
+	in = in.normalized()
 	if errs := in.validate(); len(errs) > 0 {
 		writeValidationError(w, errs)
 		return taskInput{}, false

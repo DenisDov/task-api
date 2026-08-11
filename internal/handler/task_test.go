@@ -72,6 +72,25 @@ func TestTaskInputValidate(t *testing.T) {
 	}
 }
 
+func TestTaskInputNormalized(t *testing.T) {
+	cases := []struct {
+		name       string
+		in         taskInput
+		wantStatus string
+	}{
+		{"empty status defaults to todo", taskInput{Title: "x"}, "todo"},
+		{"explicit status is preserved", taskInput{Title: "x", Status: "done"}, "done"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.in.normalized()
+			if got.Status != tc.wantStatus {
+				t.Errorf("normalized().Status = %q, want %q", got.Status, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestCreateTask_Success(t *testing.T) {
 	q := &fakeQuerier{
 		createTask: func(_ context.Context, arg sqlc.CreateTaskParams) (sqlc.Task, error) {
