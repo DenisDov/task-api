@@ -3,8 +3,6 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,7 +17,7 @@ import (
 )
 
 func testHandler(q *fakeQuerier) *Handler {
-	return &Handler{q: q, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	return &Handler{q: q}
 }
 
 // testRouter mirrors the /v1/tasks routes wired up in internal/server, so

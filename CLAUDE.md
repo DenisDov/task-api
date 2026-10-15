@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Overview
 
 Go REST API for tasks. `net/http` + chi for routing, pgx for Postgres, sqlc for type-safe
-queries generated from plain SQL, goose for migrations. No ORM, no framework. See
+queries generated from plain SQL, goose for migrations, httplog v3 for request logging. No
+ORM, no framework. See
 [README.md](README.md) for the full API reference, data model, and configuration table.
 
 ## Commands
@@ -60,7 +61,7 @@ Boundaries that matter:
   seam for testing the HTTP layer with a fake instead of a live database — see
   `fakeQuerier` in [fake_querier_test.go](internal/handler/fake_querier_test.go) and the
   handler tests in [task_test.go](internal/handler/task_test.go). Those tests live in
-  `package handler` (not `handler_test`) so they can build a `Handler{q: fake, ...}` literal
+  `package handler` (not `handler_test`) so they can build a `Handler{q: fake}` literal
   directly — `q` is unexported and there's no constructor that takes a `Querier`.
 
 ## Conventions and gotchas
@@ -71,10 +72,21 @@ Boundaries that matter:
 - **`PUT /v1/tasks/{id}` is a full replacement, not a patch.** Omitted fields reset to their
   defaults — the handler substitutes `"todo"` for an empty `status` in both `CreateTask` and
   `UpdateTask`. Any new field with a default needs the same treatment in both places.
-- **Error responses never leak internals.** Log the real error with `h.logger.Error`, then
-  return a generic message via `writeError` / `writeValidationError`
-  ([errors.go](internal/handler/errors.go)). Validation failures are 422 with a `fields` map;
-  a bad `{id}` or malformed JSON is 400; `pgx.ErrNoRows` maps to 404.
+- **The httplog schema is shared state between `main.go` and `server.New`.** `main.go` builds
+  one `*httplog.Schema` (`httplog.SchemaECS.Concise(cfg.LogConcise)`) and passes it both to the
+  `slog` handler's `ReplaceAttr` and to `server.New`. Passing a different schema to either side
+  renames attributes under one mapping and filters them under another. `httplog.RequestLogger`
+  replaces chi's `middleware.Logger` *and* `middleware.Recoverer` — its `RecoverPanics: true`
+  does the recovery, so don't re-add `Recoverer`. `middleware.RequestID` still runs first and
+  the ID is attached to the request log via `LogExtraAttrs`.
+- **Error responses never leak internals.** 500s go through `serverError`
+  ([errors.go](internal/handler/errors.go)), which attaches the real error and an `op` name to
+  the request log via `httplog.SetError` / `SetAttrs` and returns a generic message.
+  `Handler` has no logger of its own — the error rides the single request log line, correlated
+  with method, path, status and `request_id`. The catch: `httplog.SetAttrs` is a silent no-op
+  outside `httplog.RequestLogger`, so a handler mounted without that middleware logs nothing.
+  Everything else uses `writeError` / `writeValidationError` directly: validation failures are
+  422 with a `fields` map; a bad `{id}` or malformed JSON is 400; `pgx.ErrNoRows` maps to 404.
 - **Query params degrade rather than error.** Unparseable `page` / `page_size` fall back to
   defaults, and `page_size` is clamped to 100 so a client can never request unbounded rows.
 - **Nullable SQL params use `sqlc.narg`**, which surfaces as `pgtype.Text` in Go (see the

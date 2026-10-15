@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/httplog/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/denysdovzhenko/task-api/internal/config"
@@ -22,19 +23,35 @@ import (
 // @description     A small REST API for managing tasks, backed by Postgres.
 // @BasePath        /v1
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(logger); err != nil {
+	// Config is loaded before the logger because LOG_CONCISE picks the format;
+	// a load failure is reported through the logger built from the zero Config.
+	cfg, cfgErr := config.Load()
+	schema, logger := newLogger(cfg.LogConcise)
+
+	if cfgErr != nil {
+		logger.Error("startup failed", "err", cfgErr)
+		os.Exit(1)
+	}
+	if err := run(cfg, logger, schema); err != nil {
 		logger.Error("startup failed", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
+// newLogger returns the httplog schema and a logger whose attributes are
+// renamed to match it. The schema has to be handed to the request-logger
+// middleware as well — see server.New.
+func newLogger(concise bool) (*httplog.Schema, *slog.Logger) {
+	schema := httplog.SchemaECS.Concise(concise)
+	opts := &slog.HandlerOptions{ReplaceAttr: schema.ReplaceAttr}
 
+	if concise {
+		return schema, slog.New(slog.NewTextHandler(os.Stdout, opts))
+	}
+	return schema, slog.New(slog.NewJSONHandler(os.Stdout, opts))
+}
+
+func run(cfg config.Config, logger *slog.Logger, schema *httplog.Schema) error {
 	ctx := context.Background()
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
@@ -48,10 +65,10 @@ func run(logger *slog.Logger) error {
 	}
 	logger.Info("connected to postgres")
 
-	h := handler.New(pool, logger)
+	h := handler.New(pool)
 	srv := &http.Server{
 		Addr:         cfg.HTTPAddr,
-		Handler:      server.New(h),
+		Handler:      server.New(h, logger, schema),
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,

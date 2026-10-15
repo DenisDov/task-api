@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"log/slog"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,12 +10,14 @@ import (
 )
 
 type Handler struct {
-	q      sqlc.Querier
-	logger *slog.Logger
+	q sqlc.Querier
 }
 
-func New(pool *pgxpool.Pool, logger *slog.Logger) *Handler {
-	return &Handler{q: sqlc.New(pool), logger: logger}
+// New builds the handler. There is no logger argument: server-side failures are
+// recorded on the request log line written by httplog.RequestLogger, so the
+// handler must be mounted behind that middleware — see serverError.
+func New(pool *pgxpool.Pool) *Handler {
+	return &Handler{q: sqlc.New(pool)}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

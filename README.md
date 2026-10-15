@@ -4,8 +4,8 @@ A small, production-shaped REST API for managing tasks, written in Go with Postg
 
 It is deliberately dependency-light: `net/http` with [chi](https://github.com/go-chi/chi) for routing,
 [pgx](https://github.com/jackc/pgx) for the database, [sqlc](https://sqlc.dev) for type-safe
-queries generated from plain SQL, and [goose](https://github.com/pressly/goose) for migrations.
-No ORM, no framework.
+queries generated from plain SQL, [goose](https://github.com/pressly/goose) for migrations, and
+[httplog](https://github.com/go-chi/httplog) for `log/slog` request logging. No ORM, no framework.
 
 An OpenAPI spec is generated from handler comments by [swag](https://github.com/swaggo/swag) and
 served as Swagger UI at `/swagger/index.html`.
@@ -38,7 +38,8 @@ Run it with `make docs-dev`.
 - Request validation with per-field error messages (HTTP 422)
 - Type-safe database access — Go code generated from `.sql` files by sqlc
 - Versioned SQL migrations via goose
-- Structured JSON logging (`log/slog`)
+- Structured request logging in ECS format (`log/slog` + [httplog](https://github.com/go-chi/httplog)),
+  with a concise human-readable mode for local development
 - Graceful shutdown on `SIGINT`/`SIGTERM` with a 10s drain window
 - Request IDs, panic recovery, and a 15s request timeout middleware
 - `/healthz` liveness endpoint
@@ -119,12 +120,17 @@ make run
 | `POSTGRES_DB`       | yes      | —       | Database name                                  |
 | `API_PORT`          | no       | `8080`  | Host port mapped to the API container's `8080` |
 
-The API binary itself reads only these two variables from its own environment:
+The API binary itself reads only these variables from its own environment:
 
-| Variable       | Required | Default | Description                                          |
-| -------------- | -------- | ------- | ---------------------------------------------------- |
-| `DATABASE_URL` | yes      | —       | Postgres connection string; startup fails without it |
-| `HTTP_ADDR`    | no       | `:8080` | Listen address                                       |
+| Variable       | Required | Default | Description                                             |
+| -------------- | -------- | ------- | ------------------------------------------------------- |
+| `DATABASE_URL` | yes      | —       | Postgres connection string; startup fails without it     |
+| `HTTP_ADDR`    | no       | `:8080` | Listen address                                           |
+| `LOG_CONCISE`  | no       | `false` | `true` swaps ECS JSON logs for short human-readable lines |
+
+An unparseable `LOG_CONCISE` falls back to `false` rather than failing startup. The Makefile
+exports everything in `.env`, so setting it there applies to `make run` and `make dev`; the
+`api` container only receives `DATABASE_URL` from Compose.
 
 Compose builds `DATABASE_URL` for the `api` service from the `POSTGRES_*` values, pointing at
 the `db` service on the internal network. `make run` builds the same URL against `localhost`.
@@ -257,8 +263,10 @@ Errors are JSON with an `error` message. Validation failures add a `fields` map.
 }
 ```
 
-Server-side failures log the underlying error and return a generic message — internal
-details are never leaked to clients.
+Server-side failures return a generic message — internal details are never leaked to clients.
+The underlying error is recorded on that request's log line instead, as `error.message`
+alongside an `op` naming the failed operation, so the cause stays correlated with the method,
+path, status and `request_id` of the request that hit it. See [Logging](#logging).
 
 ## Data model
 
@@ -386,6 +394,45 @@ BREAKING CHANGE: `extends` key in config file is now used for extending other co
 
 Keep the type lowercase, write a non-empty subject, and omit the trailing period.
 Keep the commit header to 100 characters or fewer.
+
+### Logging
+
+Request logging is [httplog](https://github.com/go-chi/httplog) v3 wired into `log/slog`.
+There is no separate logger type: `httplog.RequestLogger` is chi middleware that writes to the
+same `*slog.Logger` the handlers use, and the schema (`httplog.SchemaECS`) renames the
+attributes to [Elastic Common Schema](https://www.elastic.co/guide/en/ecs/current/index.html)
+field names — `http.response.status_code`, `event.duration`, and so on.
+
+One log line is emitted per response, at a level derived from the status: `INFO` for 2xx/3xx,
+`WARN` for 4xx, `ERROR` for 5xx. Panics are recovered by the middleware (`RecoverPanics`),
+logged with a stack trace, and turned into a 500. `/healthz` is skipped so probe traffic does
+not drown out real requests. The chi request ID is attached as `request_id`.
+
+Handlers do not log separately. A failed query calls `serverError`
+([errors.go](internal/handler/errors.go)), which attaches the real error and an `op` label to
+the request log through `httplog.SetError` and returns a generic message to the client:
+
+```json
+{"log.level":"ERROR","message":"GET /v1/tasks?status=todo => HTTP 500 (491µs)","url.path":"/v1/tasks","http.response.status_code":500,"op":"count tasks","error.message":"boom: connection refused","request_id":"host/xxxx-000001"}
+```
+
+`httplog.SetAttrs` is a no-op outside the middleware, so a handler mounted without
+`httplog.RequestLogger` still answers correctly but records nothing — `server.New` is the only
+wiring and always installs it.
+
+`LOG_CONCISE=true` switches to a text handler and the concise schema, which drops everything
+but the summary line:
+
+```
+time=2026-07-28T12:00:00.000+03:00 level=WARN msg="GET /v1/tasks/999 => HTTP 404 (1.2ms)" request_id=host/xxxx-000001
+```
+
+The default (`LOG_CONCISE` unset) is full ECS JSON on stdout, which is what the container
+should run.
+
+The schema built in `main.go` is passed to both the `slog` handler's `ReplaceAttr` and
+`server.New` — they have to be the same value, or attributes get renamed by one schema and
+filtered by another.
 
 ### Changing the database
 

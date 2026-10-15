@@ -97,8 +97,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		Status: status, Priority: in.Priority, DueDate: in.DueDate,
 	})
 	if err != nil {
-		h.logger.Error("create task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not create task")
+		serverError(w, r, "create task", err, "could not create task")
 		return
 	}
 	writeJSON(w, http.StatusCreated, toTaskResponse(task))
@@ -126,8 +125,7 @@ func (h *Handler) GetTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "task not found")
 			return
 		}
-		h.logger.Error("get task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not fetch task")
+		serverError(w, r, "get task", err, "could not fetch task")
 		return
 	}
 	writeJSON(w, http.StatusOK, toTaskResponse(task))
@@ -175,14 +173,12 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 		Status: status, Limit: pageSize, Offset: (page - 1) * pageSize,
 	})
 	if err != nil {
-		h.logger.Error("list tasks", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not list tasks")
+		serverError(w, r, "list tasks", err, "could not list tasks")
 		return
 	}
 	total, err := h.q.CountTasks(r.Context(), status)
 	if err != nil {
-		h.logger.Error("count tasks", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not list tasks")
+		serverError(w, r, "count tasks", err, "could not list tasks")
 		return
 	}
 
@@ -232,8 +228,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "task not found")
 			return
 		}
-		h.logger.Error("update task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not update task")
+		serverError(w, r, "update task", err, "could not update task")
 		return
 	}
 	writeJSON(w, http.StatusOK, toTaskResponse(task))
@@ -256,8 +251,7 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.q.DeleteTask(r.Context(), id)
 	if err != nil {
-		h.logger.Error("delete task", "err", err)
-		writeError(w, http.StatusInternalServerError, "could not delete task")
+		serverError(w, r, "delete task", err, "could not delete task")
 		return
 	}
 	if rows == 0 {
